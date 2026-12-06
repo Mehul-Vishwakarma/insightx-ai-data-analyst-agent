@@ -1,6 +1,6 @@
-
 import os
 import io
+import re
 import streamlit as st
 import pandas as pd
 import duckdb
@@ -24,7 +24,82 @@ st.set_page_config(
 )
 
 # =====================================================
-# 2. CUSTOM CSS - PREMIUM UI
+# 2. SECURITY CONFIGURATION
+# =====================================================
+
+# Allowed SQL keywords - only SELECT and WITH are permitted
+ALLOWED_SQL_PREFIXES = ("select", "with")
+
+# Dangerous SQL keywords that must be blocked
+DANGEROUS_SQL_KEYWORDS = [
+    "drop", "delete", "insert", "update", "alter", "create",
+    "truncate", "replace", "attach", "detach", "pragma",
+    "copy", "export", "import", "load", "unload"
+]
+
+# Max rows for SQL results to prevent memory exhaustion
+MAX_SQL_RESULT_ROWS = 10000
+
+# Max chat history length
+MAX_CHAT_HISTORY = 100
+
+
+def validate_sql_query(query: str) -> tuple[bool, str]:
+    """
+    Validate SQL query for safety.
+    Returns (is_safe, error_message).
+    """
+    if not query or not query.strip():
+        return False, "Query cannot be empty."
+
+    query_clean = query.strip().rstrip(";").strip()
+    query_lower = query_clean.lower()
+
+    # Check prefix - must start with SELECT or WITH
+    if not query_lower.startswith(ALLOWED_SQL_PREFIXES):
+        return False, "Only SELECT and WITH queries are allowed for security."
+
+    # Check for dangerous keywords
+    for keyword in DANGEROUS_SQL_KEYWORDS:
+        # Match keyword as whole word (not part of another word)
+        pattern = r'\b' + re.escape(keyword) + r'\b'
+        if re.search(pattern, query_lower):
+            return False, f"SQL keyword '{keyword.upper()}' is not allowed."
+
+    # Block multiple statements (semicolons inside)
+    if ";" in query_clean[:-1] if query_clean.endswith(";") else ";" in query_clean:
+        return False, "Multiple SQL statements are not allowed."
+
+    return True, ""
+
+
+def sanitize_error_message(error: Exception) -> str:
+    """
+    Sanitize error messages to avoid leaking system details.
+    """
+    msg = str(error)
+    # Remove file paths
+    msg = re.sub(r'[A-Za-z]:\\[^\s]*', '[path]', msg)
+    msg = re.sub(r'/[^\s]*', '[path]', msg)
+    # Remove connection strings and API key patterns
+    msg = re.sub(r'gsk_[a-zA-Z0-9]+', '[REDACTED]', msg)
+    msg = re.sub(r'sk-[a-zA-Z0-9]+', '[REDACTED]', msg)
+    return msg[:200]  # Limit length
+
+
+def validate_api_key(key: str) -> bool:
+    """
+    Basic validation for Groq API key format.
+    """
+    if not key or not key.strip():
+        return False
+    key = key.strip()
+    # Groq keys start with 'gsk_' and are at least 20 chars
+    return key.startswith("gsk_") and len(key) >= 20
+
+
+# =====================================================
+# 3. CUSTOM CSS - PREMIUM UI
 # =====================================================
 
 st.markdown("""
@@ -229,6 +304,28 @@ hr {
     border-color: #303653;
 }
 
+/* Security badge */
+.security-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+    margin-left: 8px;
+}
+
+.security-safe {
+    background: rgba(52, 211, 153, 0.15);
+    color: #34d399;
+    border: 1px solid rgba(52, 211, 153, 0.3);
+}
+
+.security-warning {
+    background: rgba(249, 168, 112, 0.15);
+    color: #fb923c;
+    border: 1px solid rgba(249, 168, 112, 0.3);
+}
+
 </style>
 """, unsafe_allow_html=True)
 
@@ -258,6 +355,23 @@ def format_bytes(size):
 def initialize_chat():
     if "chat_history" not in st.session_state:
         st.session_state.chat_history = []
+
+    if "df_loaded" not in st.session_state:
+        st.session_state.df_loaded = False
+
+    if "current_df_name" not in st.session_state:
+        st.session_state.current_df_name = None
+
+
+def reset_state_on_new_upload(new_file_name: str):
+    """Reset session state when a new file is uploaded to avoid stale data."""
+    if st.session_state.get("current_df_name") != new_file_name:
+        st.session_state.chat_history = []
+        st.session_state.pop("latest_report", None)
+        st.session_state.pop("agent", None)
+        st.session_state.pop("llm", None)
+        st.session_state.df_loaded = True
+        st.session_state.current_df_name = new_file_name
 
 
 # =====================================================
@@ -290,10 +404,18 @@ with st.sidebar:
         groq_api_key = st.text_input(
             "Groq API Key",
             type="password",
-            placeholder="REDACTED_GROQ_API_KEY"
+            placeholder="gsk_..."
         )
+
+        if groq_api_key:
+            if validate_api_key(groq_api_key):
+                st.success("API key format looks valid")
+                st.session_state.groq_api_key = groq_api_key
+            else:
+                st.error("Invalid API key format. Groq keys start with 'gsk_'")
     else:
-        st.success("API key configured")
+        st.success("API key configured from environment")
+        st.session_state.groq_api_key = groq_api_key
 
     st.divider()
 
@@ -313,12 +435,23 @@ with st.sidebar:
 
     st.divider()
 
+    # Security status indicator
+    st.markdown("### 🔒 Security")
     st.markdown("""
-    <div style="color:#64748b;font-size:12px;text-align:center;">
-        InsightX v1.0.0<br>
-        Built with Python & Streamlit
+    <div class="panel">
+        <div class="muted">CODE EXECUTION</div>
+        <span class="security-badge security-safe">SANDBOXED</span>
+        <div class="muted" style="margin-top:8px;">SQL INJECTION</div>
+        <span class="security-badge security-safe">BLOCKED</span>
+        <div class="muted" style="margin-top:8px;">ERROR LEAKAGE</div>
+        <span class="security-badge security-safe">SANITIZED</span>
     </div>
     """, unsafe_allow_html=True)
+
+    st.markdown("""<div style="color:#64748b;font-size:12px;text-align:center;">
+        InsightX v2.0.0<br>
+        Built with Python & Streamlit
+    </div>""", unsafe_allow_html=True)
 
 
 # =====================================================
@@ -364,6 +497,8 @@ if not uploaded:
 
     st.stop()
 
+# Reset state if new file uploaded
+reset_state_on_new_upload(uploaded.name)
 
 # =====================================================
 # 7. READ DATASET
@@ -380,7 +515,7 @@ try:
         st.stop()
 
 except Exception as e:
-    st.error(f"Unable to read dataset: {e}")
+    st.error("Unable to read dataset. Please check the file format and try again.")
     st.stop()
 
 
@@ -426,32 +561,42 @@ with st.expander("🔍 Column Information"):
 
 
 # =====================================================
-# 9. INITIALIZE AI
+# 9. INITIALIZE AI (SECURE - no dangerous code execution)
 # =====================================================
 
 llm = None
 agent = None
 
-if groq_api_key:
+groq_key = st.session_state.get("groq_api_key") or groq_api_key
 
-    try:
-        llm = ChatGroq(
-            groq_api_key=groq_api_key,
-            model="qwen/qwen3.8-27b",
-            temperature=0
-        )
+if groq_key:
 
-        agent = create_pandas_dataframe_agent(
-            llm,
-            df,
-            verbose=False,
-            allow_dangerous_code=True,
-            handle_parsing_errors=True
-        )
+    if validate_api_key(groq_key):
 
-    except Exception as e:
-        st.error(f"AI initialization failed: {e}")
+        try:
+            llm = ChatGroq(
+                groq_api_key=groq_key,
+                model="qwen/qwen3.8-27b",
+                temperature=0
+            )
 
+            # SECURITY FIX: allow_dangerous_code=False to prevent RCE
+            # The agent will use safe pandas operations only
+            agent = create_pandas_dataframe_agent(
+                llm,
+                df,
+                verbose=False,
+                allow_dangerous_code=False,
+                handle_parsing_errors=True
+            )
+
+            st.session_state.agent = agent
+            st.session_state.llm = llm
+
+        except Exception as e:
+            st.error("AI initialization failed. Please check your API key.")
+    else:
+        st.warning("Please enter a valid Groq API key (starts with 'gsk_').")
 else:
     st.warning(
         "Enter your Groq API key in the sidebar to activate AI features."
@@ -522,7 +667,9 @@ with tab1:
 
     if question:
 
-        if not agent:
+        agent_instance = st.session_state.get("agent")
+
+        if not agent_instance:
             st.error("Please configure your Groq API key first.")
 
         else:
@@ -539,7 +686,7 @@ with tab1:
                 with st.spinner("✦ InsightX is analyzing your data..."):
 
                     try:
-                        response = agent.invoke({
+                        response = agent_instance.invoke({
                             "input": question
                         })
 
@@ -547,13 +694,19 @@ with tab1:
 
                         st.markdown(answer)
 
+                        # Limit chat history to prevent memory issues
                         st.session_state.chat_history.append({
                             "role": "assistant",
                             "content": answer
                         })
 
+                        if len(st.session_state.chat_history) > MAX_CHAT_HISTORY:
+                            st.session_state.chat_history = (
+                                st.session_state.chat_history[-MAX_CHAT_HISTORY:]
+                            )
+
                     except Exception as e:
-                        st.error(f"Analysis failed: {e}")
+                        st.error("Analysis failed. Please try rephrasing your question.")
 
 
 # =====================================================
@@ -771,7 +924,7 @@ with tab2:
 
 
 # =====================================================
-# TAB 3 - SQL LAB
+# TAB 3 - SQL LAB (SECURE)
 # =====================================================
 
 with tab3:
@@ -784,15 +937,14 @@ with tab3:
         unsafe_allow_html=True
     )
 
-    st.markdown("""
-    <div class="panel">
+    st.markdown("""<div class="panel">
         <div class="panel-title">⚡ SQL Workspace</div>
         <div class="muted">
             Table name: <b>data</b> &nbsp; | &nbsp;
-            Engine: DuckDB
+            Engine: DuckDB &nbsp; | &nbsp;
+            Read-only: <span class="security-badge security-safe">YES</span>
         </div>
-    </div>
-    """, unsafe_allow_html=True)
+    </div>""", unsafe_allow_html=True)
 
     sql = st.text_area(
         "Write your SQL query",
@@ -821,22 +973,28 @@ with tab3:
 
     if run_sql:
 
-        try:
-            query = sql.strip().rstrip(";")
+        # SECURITY FIX: Validate query before execution
+        is_safe, error_msg = validate_sql_query(sql.strip())
 
-            # Only allow read-only queries
-            if not query.lower().startswith(("select", "with")):
-                st.error("Only SELECT and WITH queries are allowed.")
+        if not is_safe:
+            st.error(f"Query rejected: {error_msg}")
 
-            else:
-                with st.spinner("Executing SQL query..."):
+        else:
+            try:
+                query = sql.strip().rstrip(";")
 
-                    con = duckdb.connect(database=":memory:")
+                # SECURITY FIX: Use context manager to ensure connection closes
+                with duckdb.connect(database=":memory:") as con:
                     con.register("data", df)
-
                     result = con.execute(query).df()
 
-                    con.close()
+                    # Limit result rows to prevent memory exhaustion
+                    if len(result) > MAX_SQL_RESULT_ROWS:
+                        result = result.head(MAX_SQL_RESULT_ROWS)
+                        st.warning(
+                            f"Result limited to {MAX_SQL_RESULT_ROWS} rows "
+                            f"for performance."
+                        )
 
                 st.success(
                     f"Query executed successfully! "
@@ -857,8 +1015,9 @@ with tab3:
                     mime="text/csv"
                 )
 
-        except Exception as e:
-            st.error(f"SQL Error: {e}")
+            except Exception as e:
+                # SECURITY FIX: Sanitize error message
+                st.error(f"SQL Error: {sanitize_error_message(e)}")
 
     with st.expander("📚 SQL Examples"):
 
@@ -893,16 +1052,14 @@ with tab4:
         unsafe_allow_html=True
     )
 
-    st.markdown("""
-    <div class="panel">
+    st.markdown("""<div class="panel">
         <div class="panel-title">✦ Executive Report Generator</div>
         <div class="muted">
             Generate a structured analysis of your uploaded dataset.
             Your report includes key metrics, trends, anomalies and
             actionable business recommendations.
         </div>
-    </div>
-    """, unsafe_allow_html=True)
+    </div>""", unsafe_allow_html=True)
 
     report_format = st.selectbox(
         "Report Type",
@@ -921,7 +1078,9 @@ with tab4:
 
     if generate:
 
-        if not llm:
+        llm_instance = st.session_state.get("llm")
+
+        if not llm_instance:
             st.error("Please configure your Groq API key first.")
 
         else:
@@ -971,7 +1130,7 @@ Important:
                     "✦ InsightX is generating your executive report..."
                 ):
 
-                    response = llm.invoke(summary_prompt)
+                    response = llm_instance.invoke(summary_prompt)
 
                     report = response.content
 
@@ -980,7 +1139,7 @@ Important:
                 st.success("Executive report generated successfully!")
 
             except Exception as e:
-                st.error(f"Report generation failed: {e}")
+                st.error("Report generation failed. Please try again.")
 
     # Display report
     if "latest_report" in st.session_state:

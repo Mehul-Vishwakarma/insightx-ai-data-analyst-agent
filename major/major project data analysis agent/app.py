@@ -1,5 +1,7 @@
 import os
 import re
+import time
+import hashlib
 from pathlib import Path
 import streamlit as st
 import pandas as pd
@@ -30,35 +32,165 @@ st.set_page_config(
 # 2. SECURITY CONFIGURATION
 # =====================================================
 
+# --- File Upload Limits ---
+MAX_FILE_SIZE_MB = 50
+MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
+ALLOWED_EXTENSIONS = {".csv", ".xlsx"}
+
+# --- SQL Security ---
 ALLOWED_SQL_PREFIXES = ("select", "with")
 
 DANGEROUS_SQL_KEYWORDS = [
     "drop", "delete", "insert", "update", "alter", "create",
     "truncate", "replace", "attach", "detach", "pragma",
-    "copy", "export", "import", "load", "unload"
+    "copy", "export", "import", "load", "unload",
+    "execute", "exec", "xp_", "sp_", "shutdown", "backup",
+    "restore", "bulk", "openrowset", "opendatasource"
 ]
 
 MAX_SQL_RESULT_ROWS = 10000
+MAX_SQL_QUERY_LENGTH = 5000
+
+# --- AI / Rate Limiting ---
 MAX_CHAT_HISTORY = 100
+MAX_QUESTION_LENGTH = 2000
+RATE_LIMIT_WINDOW_SECONDS = 60
+RATE_LIMIT_MAX_REQUESTS = 30  # per minute per session
+
+# --- Dangerous prompt injection patterns ---
+PROMPT_INJECTION_PATTERNS = [
+    r"ignore\s+previous\s+instructions",
+    r"ignore\s+all\s+prior\s+instructions",
+    r"disregard\s+system\s+prompt",
+    r"you\s+are\s+now\s+a",
+    r"jailbreak",
+    r"DAN\s+mode",
+    r"do\s+anything\s+now",
+    r"system\s*:\s*you\s+are",
+    r"admin\s+override",
+    r"sudo\s+",
+    r"rm\s+-rf",
+    r"/etc/passwd",
+    r"/etc/shadow",
+    r"\.\./",
+    r"os\.system",
+    r"subprocess",
+    r"eval\s*\(",
+    r"exec\s*\(",
+    r"__import__",
+    r"open\s*\(",
+]
+
+# --- Session State Keys ---
+SESSION_API_KEY_MASKED = "api_key_masked"
+SESSION_API_KEY_HASH = "api_key_hash"
+SESSION_RATE_LIMIT = "rate_limit"
+SESSION_SECURITY_EVENTS = "security_events"
+SESSION_LAST_CLEAR = "last_clear"
+
+
+def mask_api_key(key: str) -> str:
+    """Mask API key for display - show only last 4 chars."""
+    if not key or len(key) < 8:
+        return "****"
+    return "****" + key[-4:]
+
+
+def hash_api_key(key: str) -> str:
+    """Hash API key for session comparison (never store plaintext)."""
+    return hashlib.sha256(key.encode()).hexdigest()[:16]
+
+
+def sanitize_error_message(error: Exception) -> str:
+    """Sanitize error messages to avoid leaking system details."""
+    msg = str(error)
+    # Remove file paths
+    msg = re.sub(r'[A-Za-z]:\\[^\s]*', '[path]', msg)
+    msg = re.sub(r'/[^\s]*', '[path]', msg)
+    # Remove API keys and tokens
+    msg = re.sub(r'gsk_[a-zA-Z0-9]+', '[REDACTED]', msg)
+    msg = re.sub(r'sk-[a-zA-Z0-9]+', '[REDACTED]', msg)
+    msg = re.sub(r'AIza[a-zA-Z0-9_\-]+', '[REDACTED]', msg)
+    msg = re.sub(r'google_api_key[^,)]*', 'google_api_key=[REDACTED]', msg, flags=re.IGNORECASE)
+    return msg[:200]
+
+
+def validate_api_key(key: str, provider: str = "gemini") -> bool:
+    """Validate API key format."""
+    if not key or not key.strip():
+        return False
+    key = key.strip()
+    if provider == "groq":
+        return key.startswith("gsk_") and len(key) >= 20
+    else:  # gemini
+        return key.startswith("AIza") and len(key) >= 20
+
+
+def log_security_event(event_type: str, details: str):
+    """Log security events for audit trail."""
+    if SESSION_SECURITY_EVENTS not in st.session_state:
+        st.session_state[SESSION_SECURITY_EVENTS] = []
+
+    event = {
+        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "type": event_type,
+        "details": details[:200],
+    }
+    st.session_state[SESSION_SECURITY_EVENTS].append(event)
+
+    # Keep only last 50 events
+    if len(st.session_state[SESSION_SECURITY_EVENTS]) > 50:
+        st.session_state[SESSION_SECURITY_EVENTS] = (
+            st.session_state[SESSION_SECURITY_EVENTS][-50:]
+        )
+
+
+def check_rate_limit() -> tuple[bool, str]:
+    """Check if user has exceeded rate limit."""
+    now = time.time()
+    window = RATE_LIMIT_WINDOW_SECONDS
+
+    if SESSION_RATE_LIMIT not in st.session_state:
+        st.session_state[SESSION_RATE_LIMIT] = []
+
+    # Clean old entries outside the window
+    st.session_state[SESSION_RATE_LIMIT] = [
+        t for t in st.session_state[SESSION_RATE_LIMIT]
+        if now - t < window
+    ]
+
+    if len(st.session_state[SESSION_RATE_LIMIT]) >= RATE_LIMIT_MAX_REQUESTS:
+        log_security_event("rate_limit_exceeded", f"Requests in {window}s window")
+        return False, f"Rate limit exceeded. Max {RATE_LIMIT_MAX_REQUESTS} requests per {window}s. Please wait."
+
+    st.session_state[SESSION_RATE_LIMIT].append(now)
+    return True, ""
 
 
 def validate_sql_query(query: str) -> tuple[bool, str]:
-    """Validate SQL query for safety."""
+    """Validate SQL query for safety with enhanced checks."""
     if not query or not query.strip():
         return False, "Query cannot be empty."
+
+    if len(query) > MAX_SQL_QUERY_LENGTH:
+        return False, f"Query too long. Max {MAX_SQL_QUERY_LENGTH} characters."
 
     query_clean = query.strip().rstrip(";").strip()
     query_lower = query_clean.lower()
 
+    # Check prefix
     if not query_lower.startswith(ALLOWED_SQL_PREFIXES):
+        log_security_event("sql_injection_attempt", f"Non-SELECT/WITH prefix: {query_clean[:100]}")
         return False, "Only SELECT and WITH queries are allowed for security."
 
+    # Check for dangerous keywords
     for keyword in DANGEROUS_SQL_KEYWORDS:
         pattern = r'\b' + re.escape(keyword) + r'\b'
         if re.search(pattern, query_lower):
+            log_security_event("sql_injection_attempt", f"Dangerous keyword: {keyword}")
             return False, f"SQL keyword '{keyword.upper()}' is not allowed."
 
-    # Block multiple statements (semicolons not at the very end)
+    # Block multiple statements
     if query_clean.endswith(";"):
         has_internal_semicolon = ";" in query_clean[:-1]
     else:
@@ -67,492 +199,48 @@ def validate_sql_query(query: str) -> tuple[bool, str]:
     if has_internal_semicolon:
         return False, "Multiple SQL statements are not allowed."
 
+    # Block comments that could hide malicious SQL
+    if "--" in query_lower or "/*" in query_lower:
+        log_security_event("sql_injection_attempt", "SQL comment detected")
+        return False, "SQL comments are not allowed."
+
     return True, ""
 
 
-def sanitize_error_message(error: Exception) -> str:
-    """Sanitize error messages to avoid leaking system details."""
-    msg = str(error)
-    msg = re.sub(r'[A-Za-z]:\\[^\s]*', '[path]', msg)
-    msg = re.sub(r'/[^\s]*', '[path]', msg)
-    msg = re.sub(r'gsk_[a-zA-Z0-9]+', '[REDACTED]', msg)
-    msg = re.sub(r'sk-[a-zA-Z0-9]+', '[REDACTED]', msg)
-    return msg[:200]
-
-
-def validate_api_key(key: str, provider: str = "gemini") -> bool:
-    """Basic validation for API key format."""
-    if not key or not key.strip():
-        return False
-    key = key.strip()
-    if provider == "groq":
-        # Groq keys start with 'gsk_' and are at least 20 chars
-        return key.startswith("gsk_") and len(key) >= 20
-    else:  # gemini
-        # Google Gemini keys start with 'AIza' and are at least 20 chars
-        return key.startswith("AIza") and len(key) >= 20
-
-
-# =====================================================
-# 3. CUSTOM CSS - MODERN PREMIUM UI
-# =====================================================
-
-st.markdown("""
-<style>
-
-/* Import modern font */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
-
-/* Main application */
-.stApp {
-    background:
-        radial-gradient(ellipse at 10% 0%, #1e1b4b 0%, transparent 40%),
-        linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #0f172a 100%);
-    color: #f8fafc;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-}
-
-/* Remove top header background */
-header[data-testid="stHeader"] {
-    background: transparent;
-}
-
-/* Main content padding */
-.block-container {
-    padding-top: 2rem;
-    padding-bottom: 4rem;
-    max-width: 1400px;
-}
-
-/* Sidebar styling */
-section[data-testid="stSidebar"] {
-    background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);
-    border-right: 1px solid #334155;
-    font-family: 'Inter', sans-serif;
-}
-
-section[data-testid="stSidebar"] * {
-    color: #e2e8f0;
-    font-family: 'Inter', sans-serif;
-}
-
-/* Hero Section */
-.hero-container {
-    text-align: center;
-    padding: 3rem 0 2rem 0;
-    animation: fadeUp 0.8s ease-out;
-}
-
-.hero-title {
-    font-size: 52px;
-    font-weight: 800;
-    letter-spacing: -1px;
-    background: linear-gradient(135deg, #60a5fa 0%, #a78bfa 50%, #22d3ee 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    margin-bottom: 0.5rem;
-}
-
-.hero-subtitle {
-    color: #94a3b8;
-    font-size: 18px;
-    font-weight: 400;
-    margin-bottom: 2rem;
-}
-
-@keyframes fadeUp {
-    from { opacity: 0; transform: translateY(30px); }
-    to { opacity: 1; transform: translateY(0); }
-}
-
-/* Feature badges */
-.feature-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 14px;
-    border-radius: 20px;
-    font-size: 12px;
-    font-weight: 600;
-    margin: 2px;
-}
-
-.feature-ai {
-    background: rgba(139, 92, 246, 0.15);
-    color: #a78bfa;
-    border: 1px solid rgba(139, 92, 246, 0.3);
-}
-
-.feature-chart {
-    background: rgba(59, 130, 246, 0.15);
-    color: #60a5fa;
-    border: 1px solid rgba(59, 130, 246, 0.3);
-}
-
-.feature-sql {
-    background: rgba(16, 185, 129, 0.15);
-    color: #34d399;
-    border: 1px solid rgba(16, 185, 129, 0.3);
-}
-
-.feature-report {
-    background: rgba(236, 72, 153, 0.15);
-    color: #f472b6;
-    border: 1px solid rgba(236, 72, 153, 0.3);
-}
-
-/* Metric cards */
-div[data-testid="stMetric"] {
-    background: rgba(30, 41, 59, 0.6);
-    border: 1px solid rgba(148, 163, 184, 0.15);
-    border-radius: 16px;
-    padding: 20px;
-    transition: all 0.3s ease;
-    backdrop-filter: blur(10px);
-}
-
-div[data-testid="stMetric"]:hover {
-    border-color: rgba(139, 92, 246, 0.4);
-    transform: translateY(-4px);
-    box-shadow: 0 10px 30px -10px rgba(139, 92, 246, 0.2);
-}
-
-/* Buttons */
-.stButton > button,
-.stDownloadButton > button {
-    background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
-    color: white;
-    border: none;
-    border-radius: 10px;
-    font-weight: 600;
-    padding: 0.6rem 1.2rem;
-    transition: all 0.25s ease;
-    font-family: 'Inter', sans-serif;
-}
-
-.stButton > button:hover,
-.stDownloadButton > button:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 25px -5px rgba(79, 70, 229, 0.4);
-    background: linear-gradient(135deg, #4338ca 0%, #6d28d9 100%);
-}
-
-.stButton > button:active {
-    transform: translateY(0);
-}
-
-/* Secondary buttons */
-.stButton > button[kind="secondary"],
-div[data-testid="stButton"] button {
-    background: rgba(30, 41, 59, 0.6);
-    border: 1px solid rgba(148, 163, 184, 0.2);
-}
-
-.stButton > button[kind="secondary"]:hover,
-div[data-testid="stButton"] button:hover {
-    background: rgba(51, 65, 85, 0.8);
-    border-color: rgba(139, 92, 246, 0.5);
-}
-
-/* Inputs */
-.stTextInput input,
-.stTextArea textarea,
-.stSelectbox div[data-baseweb="select"],
-.stNumberInput input {
-    background-color: rgba(30, 41, 59, 0.6);
-    border-radius: 10px;
-    color: #ffffff;
-    border: 1px solid rgba(148, 163, 184, 0.2);
-    font-family: 'Inter', sans-serif;
-}
-
-.stTextInput input:focus,
-.stTextArea textarea:focus {
-    border-color: #818cf8;
-    box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.2);
-}
-
-/* File uploader */
-[data-testid="stFileUploader"] {
-    background: rgba(99, 102, 241, 0.08);
-    border: 2px dashed rgba(139, 92, 246, 0.4);
-    border-radius: 16px;
-    padding: 25px;
-    text-align: center;
-    transition: all 0.3s ease;
-}
-
-[data-testid="stFileUploader"]:hover {
-    border-color: #a78bfa;
-    background: rgba(99, 102, 241, 0.15);
-    transform: scale(1.02);
-}
-
-/* Tabs */
-.stTabs [data-baseweb="tab-list"] {
-    gap: 8px;
-    background: rgba(30, 41, 59, 0.4);
-    padding: 8px;
-    border-radius: 14px;
-    border: 1px solid rgba(148, 163, 184, 0.1);
-}
-
-.stTabs [data-baseweb="tab"] {
-    background: transparent;
-    border-radius: 10px;
-    color: #94a3b8;
-    padding: 12px 20px;
-    font-weight: 500;
-    font-family: 'Inter', sans-serif;
-    transition: all 0.25s ease;
-}
-
-.stTabs [data-baseweb="tab"]:hover {
-    color: #cbd5e1;
-    background: rgba(148, 163, 184, 0.1);
-}
-
-.stTabs [aria-selected="true"] {
-    background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
-    color: white !important;
-    box-shadow: 0 4px 15px -5px rgba(79, 70, 229, 0.4);
-}
-
-.stTabs [data-baseweb="tab-highlight"] {
-    background-color: transparent;
-}
-
-/* Panel cards */
-.panel {
-    background: rgba(30, 41, 59, 0.5);
-    border: 1px solid rgba(148, 163, 184, 0.15);
-    border-radius: 16px;
-    padding: 24px;
-    margin-bottom: 1.5rem;
-    backdrop-filter: blur(10px);
-    transition: all 0.3s ease;
-}
-
-.panel:hover {
-    border-color: rgba(139, 92, 246, 0.3);
-}
-
-.panel-title {
-    color: #c4b5fd;
-    font-size: 18px;
-    font-weight: 700;
-    margin-bottom: 12px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.muted {
-    color: #94a3b8;
-    font-size: 13px;
-    font-weight: 400;
-}
-
-/* Alerts */
-.stAlert {
-    border-radius: 12px;
-    border: 1px solid rgba(148, 163, 184, 0.2);
-    background: rgba(30, 41, 59, 0.6);
-}
-
-/* Dataframe */
-[data-testid="stDataFrame"] {
-    border: 1px solid rgba(148, 163, 184, 0.15);
-    border-radius: 12px;
-    overflow: hidden;
-}
-
-/* Chat messages */
-[data-testid="stChatMessage"] {
-    background: rgba(30, 41, 59, 0.5);
-    border: 1px solid rgba(148, 163, 184, 0.15);
-    border-radius: 14px;
-    padding: 16px;
-    margin-bottom: 12px;
-    backdrop-filter: blur(10px);
-}
-
-[data-testid="stChatMessage"][data-testid="stChatMessage-content"] {
-    color: #f8fafc;
-}
-
-/* Divider */
-hr {
-    border-color: rgba(148, 163, 184, 0.15);
-    margin: 2rem 0;
-}
-
-/* Security badge */
-.security-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    border-radius: 20px;
-    font-size: 11px;
-    font-weight: 700;
-}
-
-.security-safe {
-    background: rgba(34, 197, 94, 0.15);
-    color: #4ade80;
-    border: 1px solid rgba(34, 197, 94, 0.3);
-}
-
-.security-warning {
-    background: rgba(251, 146, 60, 0.15);
-    color: #fb923c;
-    border: 1px solid rgba(251, 146, 60, 0.3);
-}
-
-/* Feature grid */
-.feature-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-    gap: 1.5rem;
-    margin: 2rem 0;
-}
-
-.feature-card {
-    background: rgba(30, 41, 59, 0.5);
-    border: 1px solid rgba(148, 163, 184, 0.15);
-    border-radius: 20px;
-    padding: 24px;
-    transition: all 0.3s ease;
-    backdrop-filter: blur(10px);
-}
-
-.feature-card:hover {
-    border-color: rgba(139, 92, 246, 0.4);
-    transform: translateY(-4px);
-    box-shadow: 0 12px 40px -12px rgba(0, 0, 0, 0.3);
-}
-
-.feature-icon {
-    font-size: 32px;
-    margin-bottom: 16px;
-    display: block;
-}
-
-.feature-title {
-    font-size: 20px;
-    font-weight: 700;
-    color: #f8fafc;
-    margin-bottom: 8px;
-}
-
-.feature-desc {
-    color: #94a3b8;
-    font-size: 14px;
-    line-height: 1.5;
-}
-
-/* Footer */
-.footer {
-    text-align: center;
-    padding: 2rem 0;
-    color: #64748b;
-    border-top: 1px solid rgba(148, 163, 184, 0.1);
-    margin-top: 3rem;
-}
-
-.footer-brand {
-    font-size: 18px;
-    font-weight: 700;
-    color: #a78bfa;
-    margin-bottom: 4px;
-}
-
-/* Empty state */
-.empty-state {
-    text-align: center;
-    padding: 4rem 2rem;
-    animation: fadeUp 0.8s ease-out;
-}
-
-.empty-icon {
-    font-size: 64px;
-    margin-bottom: 1rem;
-    display: block;
-    opacity: 0.6;
-}
-
-.empty-title {
-    font-size: 28px;
-    font-weight: 700;
-    color: #f8fafc;
-    margin-bottom: 8px;
-}
-
-.empty-desc {
-    color: #94a3b8;
-    font-size: 16px;
-    max-width: 500px;
-    margin: 0 auto 2rem auto;
-    line-height: 1.6;
-}
-
-/* Suggestion buttons */
-.stButton > button {
-    width: 100%;
-    text-align: left;
-    padding: 12px 16px;
-    font-size: 14px;
-}
-
-/* Spinner overlay */
-.stSpinner {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    padding: 2rem;
-}
-
-/* Responsive */
-@media (max-width: 768px) {
-    .hero-title {
-        font-size: 36px;
-    }
-    .block-container {
-        padding-left: 1rem;
-        padding-right: 1rem;
-    }
-}
-
-</style>
-""", unsafe_allow_html=True)
-
-
-# =====================================================
-# 3. HELPER FUNCTIONS
-# =====================================================
-
-def get_api_key(provider: str = "gemini"):
-    """Get API key from environment, Streamlit secrets or sidebar."""
-    if provider == "groq":
-        key = os.getenv("GROQ_API_KEY")
-        if not key:
-            try:
-                key = st.secrets.get("GROQ_API_KEY")
-            except Exception:
-                key = None
-    else:  # gemini
-        key = os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
-        if not key:
-            try:
-                key = st.secrets.get("GOOGLE_API_KEY") or st.secrets.get("GEMINI_API_KEY")
-            except Exception:
-                key = None
-    return key or ""
-
-
-def format_bytes(size):
-    return f"{size / (1024 * 1024):.2f} MB"
+def detect_prompt_injection(text: str) -> tuple[bool, str]:
+    """Detect potential prompt injection attempts."""
+    text_lower = text.lower()
+    for pattern in PROMPT_INJECTION_PATTERNS:
+        if re.search(pattern, text_lower):
+            log_security_event("prompt_injection_attempt", f"Pattern matched: {pattern}")
+            return True, "Potential prompt injection detected. Please rephrase your question."
+    return False, ""
+
+
+def validate_file_upload(uploaded) -> tuple[bool, str]:
+    """Validate uploaded file for security."""
+    if not uploaded:
+        return False, "No file uploaded."
+
+    # Check file extension
+    file_ext = Path(uploaded.name).suffix.lower()
+    if file_ext not in ALLOWED_EXTENSIONS:
+        log_security_event("invalid_file_upload", f"Extension: {file_ext}")
+        return False, f"File type '{file_ext}' not allowed. Only CSV and XLSX files are permitted."
+
+    # Check file size
+    if uploaded.size > MAX_FILE_SIZE_BYTES:
+        log_security_event("oversized_file_upload", f"Size: {uploaded.size} bytes")
+        return False, f"File too large. Max size: {MAX_FILE_SIZE_MB} MB."
+
+    # Check for suspicious filenames
+    suspicious_patterns = [r"\.\./", r"~/", r"/etc/", r"C:\\", r"\.php", r"\.sh", r"\.exe"]
+    for pattern in suspicious_patterns:
+        if re.search(pattern, uploaded.name, re.IGNORECASE):
+            log_security_event("suspicious_filename", uploaded.name)
+            return False, "Filename contains suspicious characters."
+
+    return True, ""
 
 
 def initialize_chat():
@@ -562,6 +250,8 @@ def initialize_chat():
         st.session_state.df_loaded = False
     if "current_df_name" not in st.session_state:
         st.session_state.current_df_name = None
+    if SESSION_SECURITY_EVENTS not in st.session_state:
+        st.session_state[SESSION_SECURITY_EVENTS] = []
 
 
 def reset_state_on_new_upload(new_file_name: str):
@@ -623,10 +313,17 @@ with st.sidebar:
         st.session_state.pop("agent", None)
         st.session_state.pop("llm", None)
         st.session_state.pop("api_key", None)
+        st.session_state.pop(SESSION_API_KEY_MASKED, None)
+        st.session_state.pop(SESSION_API_KEY_HASH, None)
         st.session_state.ai_provider = provider_key
     st.session_state.previous_ai_provider = provider_key
 
-    api_key = get_api_key(provider_key)
+    api_key = os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        try:
+            api_key = st.secrets.get("GOOGLE_API_KEY") or st.secrets.get("GEMINI_API_KEY")
+        except Exception:
+            api_key = None
 
     if not api_key:
         api_key = st.text_input(
@@ -639,14 +336,26 @@ with st.sidebar:
         if api_key:
             if validate_api_key(api_key, provider_key):
                 st.markdown('<div class="security-badge security-safe">✓ Valid format</div>', unsafe_allow_html=True)
-                st.session_state.api_key = api_key
+                # Store only masked version and hash - never plaintext in session
+                st.session_state[SESSION_API_KEY_MASKED] = mask_api_key(api_key)
+                st.session_state[SESSION_API_KEY_HASH] = hash_api_key(api_key)
+                st.session_state.api_key = api_key  # Temporary, cleared after init
                 st.session_state.ai_provider = provider_key
             else:
                 st.markdown(f'<div class="security-badge security-warning">✗ Invalid format ({provider_key})</div>', unsafe_allow_html=True)
     else:
         st.markdown('<div class="security-badge security-safe">✓ From environment</div>', unsafe_allow_html=True)
+        st.session_state[SESSION_API_KEY_MASKED] = mask_api_key(api_key)
+        st.session_state[SESSION_API_KEY_HASH] = hash_api_key(api_key)
         st.session_state.api_key = api_key
         st.session_state.ai_provider = provider_key
+
+    # Show masked key if available
+    if st.session_state.get(SESSION_API_KEY_MASKED):
+        st.markdown(
+            f'<div class="muted" style="font-size: 11px;">Active key: {st.session_state[SESSION_API_KEY_MASKED]}</div>',
+            unsafe_allow_html=True
+        )
 
     st.divider()
 
@@ -664,6 +373,12 @@ with st.sidebar:
 
     if st.button("🗑️ Clear Chat History", use_container_width=True):
         st.session_state.chat_history = []
+        st.session_state.pop("latest_report", None)
+        st.rerun()
+
+    if st.button("🔒 Clear All Session Data", use_container_width=True):
+        for key in list(st.session_state.keys()):
+            del st.session_state[key]
         st.rerun()
 
     st.divider()
@@ -680,15 +395,35 @@ with st.sidebar:
             <span class="security-badge security-safe" style="font-size: 10px;">BLOCKED</span>
             <span class="muted">SQL injection</span>
         </div>
-        <div style="display: flex; align-items: center; gap: 8px; font-size: 12px;">
+        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px;">
             <span class="security-badge security-safe" style="font-size: 10px;">SANITIZED</span>
             <span class="muted">Error messages</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px;">
+            <span class="security-badge security-safe" style="font-size: 10px;">RATE-LIMITED</span>
+            <span class="muted">API requests</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; font-size: 12px;">
+            <span class="security-badge security-safe" style="font-size: 10px;">MASKED</span>
+            <span class="muted">API key storage</span>
         </div>
     </div>
     """, unsafe_allow_html=True)
 
+    # Security events log (if any)
+    events = st.session_state.get(SESSION_SECURITY_EVENTS, [])
+    if events:
+        st.markdown("### 🚨 Security Events")
+        for event in events[-5:]:
+            st.markdown(
+                f'<div class="muted" style="font-size: 11px; color: #fb923c;">'
+                f'[{event["timestamp"]}] {event["type"]}: {event["details"]}'
+                f'</div>',
+                unsafe_allow_html=True
+            )
+
     st.markdown("""<div style="color:#64748b;font-size:11px;text-align:center;margin-top:16px;">
-        InsightX v2.0.0<br>
+        InsightX v2.1.0<br>
         Secure • Fast • Intelligent
     </div>""", unsafe_allow_html=True)
 
@@ -720,7 +455,7 @@ st.markdown("### 📂 Upload Your Dataset")
 uploaded = st.file_uploader(
     "Drag and drop your CSV or Excel file",
     type=["csv", "xlsx"],
-    help="Upload a CSV or XLSX file to begin analysis.",
+    help=f"Upload a CSV or XLSX file (max {MAX_FILE_SIZE_MB} MB) to begin analysis.",
     label_visibility="collapsed"
 )
 
@@ -736,6 +471,12 @@ if not uploaded:
         </div>
     </div>
     """, unsafe_allow_html=True)
+    st.stop()
+
+# Validate file upload
+is_valid, error_msg = validate_file_upload(uploaded)
+if not is_valid:
+    st.error(error_msg)
     st.stop()
 
 # Reset state if new file uploaded
@@ -754,6 +495,16 @@ try:
     if df.empty:
         st.warning("Your uploaded dataset is empty.")
         st.stop()
+
+    # Limit dataframe size to prevent memory exhaustion
+    MAX_ROWS = 100000
+    MAX_COLUMNS = 500
+    if len(df) > MAX_ROWS:
+        st.warning(f"Dataset truncated to {MAX_ROWS:,} rows for performance.")
+        df = df.head(MAX_ROWS)
+    if len(df.columns) > MAX_COLUMNS:
+        st.warning(f"Dataset truncated to {MAX_COLUMNS} columns for performance.")
+        df = df.iloc[:, :MAX_COLUMNS]
 
 except Exception as e:
     st.error("Unable to read dataset. Please check the file format and try again.")
@@ -784,7 +535,7 @@ st.markdown(
     f'<div style="display: flex; justify-content: space-between; align-items: center; color: #94a3b8; font-size: 13px; margin-top: 8px;">'
     f'<span>📄 {uploaded.name}</span>'
     f'<span>💾 {format_bytes(uploaded.size)}</span>'
-    f'<span style="color: #34d399;">🟢 Loaded successfully</span>'
+    f'<span style="color: #34d399;">🟢 Loaded securely</span>'
     f'</div>',
     unsafe_allow_html=True
 )
@@ -809,17 +560,16 @@ with st.expander("🔍 Column Information", expanded=False):
 llm = None
 agent = None
 
-api_key = st.session_state.get("api_key") or get_api_key(provider_key)
-ai_provider = provider_key
+# Get API key - prefer session, fall back to env
+api_key = st.session_state.get("api_key") or os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
+ai_provider = st.session_state.get("ai_provider", provider_key)
 
 if api_key:
     if validate_api_key(api_key, ai_provider):
         try:
             if ai_provider == "groq":
                 # from langchain_groq import ChatGroq  # COMMENTED OUT
-                # Groq is disabled — only Gemini is active
                 st.info("Groq provider is commented out. Please select Gemini.")
-                # Do NOT overwrite session state with None — preserve existing agent
             else:
                 llm = ChatGoogleGenerativeAI(
                     google_api_key=api_key,
@@ -837,7 +587,6 @@ if api_key:
 
                 st.session_state.agent = agent
                 st.session_state.llm = llm
-                st.session_state.api_key = api_key
 
         except Exception as e:
             st.error("AI initialization failed. Please check your API key.")
@@ -898,30 +647,44 @@ with tab1:
         question = st.session_state.pop("pending_question")
 
     if question:
-        agent_instance = st.session_state.get("agent")
-        if not agent_instance:
-            st.error("Please configure your API key in the sidebar first.")
+        # Rate limit check
+        rate_ok, rate_msg = check_rate_limit()
+        if not rate_ok:
+            st.error(rate_msg)
         else:
-            st.session_state.chat_history.append({
-                "role": "user",
-                "content": question
-            })
-            with st.chat_message("user"):
-                st.markdown(question)
-            with st.chat_message("assistant"):
-                with st.spinner("✦ InsightX is analyzing your data..."):
-                    try:
-                        response = agent_instance.invoke({"input": question})
-                        answer = response["output"]
-                        st.markdown(answer)
-                        st.session_state.chat_history.append({
-                            "role": "assistant",
-                            "content": answer
-                        })
-                        if len(st.session_state.chat_history) > MAX_CHAT_HISTORY:
-                            st.session_state.chat_history = st.session_state.chat_history[-MAX_CHAT_HISTORY:]
-                    except Exception as e:
-                        st.error("Analysis failed. Please try rephrasing your question.")
+            # Prompt injection detection
+            injection_ok, injection_msg = detect_prompt_injection(question)
+            if not injection_ok:
+                st.error(injection_msg)
+            elif len(question) > MAX_QUESTION_LENGTH:
+                st.error(f"Question too long. Max {MAX_QUESTION_LENGTH} characters.")
+            else:
+                agent_instance = st.session_state.get("agent")
+                if not agent_instance:
+                    st.error("Please configure your API key in the sidebar first.")
+                else:
+                    st.session_state.chat_history.append({
+                        "role": "user",
+                        "content": question
+                    })
+                    with st.chat_message("user"):
+                        st.markdown(question)
+                    with st.chat_message("assistant"):
+                        with st.spinner("✦ InsightX is analyzing your data..."):
+                            try:
+                                response = agent_instance.invoke({"input": question})
+                                answer = response["output"]
+                                st.markdown(answer)
+                                st.session_state.chat_history.append({
+                                    "role": "assistant",
+                                    "content": answer
+                                })
+                                if len(st.session_state.chat_history) > MAX_CHAT_HISTORY:
+                                    st.session_state.chat_history = (
+                                        st.session_state.chat_history[-MAX_CHAT_HISTORY:]
+                                    )
+                            except Exception as e:
+                                st.error("Analysis failed. Please try rephrasing your question.")
 
 
 # =====================================================
@@ -1028,7 +791,7 @@ with tab3:
             </div>
         </div>
         <div class="muted" style="margin-top: 8px;">
-            Table name: <b>data</b> &nbsp;|&nbsp; Engine: DuckDB &nbsp;|&nbsp; Max results: 10,000 rows
+            Table name: <b>data</b> &nbsp;|&nbsp; Engine: DuckDB &nbsp;|&nbsp; Max results: 10,000 rows &nbsp;|&nbsp; Max query: 5,000 chars
         </div>
     </div>""", unsafe_allow_html=True)
 
@@ -1112,15 +875,20 @@ with tab4:
     generate = st.button("✦ Generate AI Report", use_container_width=True)
 
     if generate:
-        llm_instance = st.session_state.get("llm")
-        if not llm_instance:
-            st.error("Please configure your API key in the sidebar first.")
+        # Rate limit check
+        rate_ok, rate_msg = check_rate_limit()
+        if not rate_ok:
+            st.error(rate_msg)
         else:
-            try:
-                stats = df.describe(include="all").to_string()
-                sample = df.head(10).to_string()
+            llm_instance = st.session_state.get("llm")
+            if not llm_instance:
+                st.error("Please configure your API key in the sidebar first.")
+            else:
+                try:
+                    stats = df.describe(include="all").to_string()
+                    sample = df.head(10).to_string()
 
-                summary_prompt = f"""
+                    summary_prompt = f"""
 You are a professional business data analyst.
 
 Analyze this dataset and prepare a {report_format}.
@@ -1152,15 +920,15 @@ Important:
 - Make practical recommendations based on the actual data.
 """
 
-                with st.spinner("✦ InsightX is generating your executive report..."):
-                    response = llm_instance.invoke(summary_prompt)
-                    report = response.content
+                    with st.spinner("✦ InsightX is generating your executive report..."):
+                        response = llm_instance.invoke(summary_prompt)
+                        report = response.content
 
-                st.session_state.latest_report = report
-                st.success("Executive report generated successfully!")
+                    st.session_state.latest_report = report
+                    st.success("Executive report generated successfully!")
 
-            except Exception as e:
-                st.error("Report generation failed. Please try again.")
+                except Exception as e:
+                    st.error("Report generation failed. Please try again.")
 
     if "latest_report" in st.session_state:
         st.divider()

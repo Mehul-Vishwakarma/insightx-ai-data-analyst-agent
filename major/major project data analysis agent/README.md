@@ -81,6 +81,8 @@ echo "GOOGLE_API_KEY=your_key_here" > .env
 streamlit run app.py
 ```
 
+> **Note:** `protobuf==5.29.6` is pinned in `requirements.txt`. Protobuf 6.x removes the `is_repeated` attribute and is incompatible with both Streamlit and `langchain-google-genai`. Do not upgrade protobuf.
+
 Get a free Gemini API key at [aistudio.google.com](https://aistudio.google.com).
 
 ---

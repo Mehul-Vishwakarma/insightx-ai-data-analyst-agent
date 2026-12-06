@@ -25,7 +25,7 @@ InsightX is built with security as a priority:
 - **SQL Injection Protection** — Only `SELECT` and `WITH` queries are allowed. Dangerous keywords (`DROP`, `DELETE`, `INSERT`, `UPDATE`, `ALTER`, `CREATE`, etc.) are blocked. Multiple statements are rejected.
 - **Error Sanitization** — Error messages are stripped of file paths, API keys, and system details before being shown to users.
 - **Connection Management** — All database connections use context managers to ensure cleanup.
-- **API Key Validation** — Groq API keys are validated by format (`gsk_` prefix, minimum length).
+- **API Key Validation** — API keys are validated by format (`AIza` prefix for Gemini, `gsk_` for Groq - commented out).
 
 ---
 
@@ -33,7 +33,7 @@ InsightX is built with security as a priority:
 
 | Component | Technology |
 |-----------|------------|
-| LLM | Groq (Llama 3.1 / Qwen) |
+| LLM | Google Gemini (default) / Groq (commented out) |
 | Agent Framework | LangChain + LangChain Experimental |
 | Data Processing | Pandas, DuckDB |
 | Visualization | Plotly |
@@ -74,14 +74,14 @@ cd ai-data-analyst-agent
 # Install dependencies
 pip install -r requirements.txt
 
-# Add your Groq API key
-echo "GROQ_API_KEY=your_key_here" > .env
+# Add your Gemini API key
+echo "GOOGLE_API_KEY=your_key_here" > .env
 
 # Run the app
 streamlit run app.py
 ```
 
-Get a free Groq API key at [console.groq.com](https://console.groq.com).
+Get a free Gemini API key at [aistudio.google.com](https://aistudio.google.com).
 
 ---
 

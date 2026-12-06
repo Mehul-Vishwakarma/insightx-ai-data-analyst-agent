@@ -1,6 +1,7 @@
 streamlit
 langchain
-langchain-groq
+# langchain-groq  # COMMENTED OUT - using Gemini instead
+langchain-google-genai
 langchain-experimental
 pandas
 matplotlib

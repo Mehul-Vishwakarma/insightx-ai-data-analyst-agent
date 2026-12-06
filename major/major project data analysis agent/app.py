@@ -7,7 +7,9 @@ import duckdb
 import plotly.express as px
 
 from dotenv import load_dotenv
-from langchain_groq import ChatGroq
+
+# from langchain_groq import ChatGroq  # COMMENTED OUT - using Gemini instead
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_experimental.agents import create_pandas_dataframe_agent
 
 # =====================================================
@@ -72,12 +74,17 @@ def sanitize_error_message(error: Exception) -> str:
     return msg[:200]
 
 
-def validate_api_key(key: str) -> bool:
-    """Basic validation for Groq API key format."""
+def validate_api_key(key: str, provider: str = "gemini") -> bool:
+    """Basic validation for API key format."""
     if not key or not key.strip():
         return False
     key = key.strip()
-    return key.startswith("gsk_") and len(key) >= 20
+    if provider == "groq":
+        # Groq keys start with 'gsk_' and are at least 20 chars
+        return key.startswith("gsk_") and len(key) >= 20
+    else:  # gemini
+        # Google Gemini keys start with 'AIza' and are at least 20 chars
+        return key.startswith("AIza") and len(key) >= 20
 
 
 # =====================================================
@@ -519,14 +526,22 @@ hr {
 # 3. HELPER FUNCTIONS
 # =====================================================
 
-def get_api_key():
+def get_api_key(provider: str = "gemini"):
     """Get API key from environment, Streamlit secrets or sidebar."""
-    key = os.getenv("GROQ_API_KEY")
-    if not key:
-        try:
-            key = st.secrets.get("GROQ_API_KEY")
-        except Exception:
-            key = None
+    if provider == "groq":
+        key = os.getenv("GROQ_API_KEY")
+        if not key:
+            try:
+                key = st.secrets.get("GROQ_API_KEY")
+            except Exception:
+                key = None
+    else:  # gemini
+        key = os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
+        if not key:
+            try:
+                key = st.secrets.get("GOOGLE_API_KEY") or st.secrets.get("GEMINI_API_KEY")
+            except Exception:
+                key = None
     return key or ""
 
 
@@ -579,25 +594,46 @@ with st.sidebar:
     st.markdown("### ⚙️ Configuration")
     st.markdown('<div class="muted" style="margin-bottom: 12px;">Connect your AI provider</div>', unsafe_allow_html=True)
 
-    groq_api_key = get_api_key()
+    # AI Provider selection
+    ai_provider = st.selectbox(
+        "AI Provider",
+        ["Gemini (Google)", "Groq"],
+        index=0,
+        key="ai_provider"
+    )
 
-    if not groq_api_key:
-        groq_api_key = st.text_input(
-            "Groq API Key",
+    if ai_provider == "Gemini (Google)":
+        provider_key = "gemini"
+        key_label = "Gemini / Google API Key"
+        key_placeholder = "AIza..."
+        env_key = "GOOGLE_API_KEY"
+    else:
+        provider_key = "groq"
+        key_label = "Groq API Key"
+        key_placeholder = "gsk_..."
+        env_key = "GROQ_API_KEY"
+
+    api_key = get_api_key(provider_key)
+
+    if not api_key:
+        api_key = st.text_input(
+            key_label,
             type="password",
-            placeholder="gsk_...",
+            placeholder=key_placeholder,
             label_visibility="collapsed"
         )
 
-        if groq_api_key:
-            if validate_api_key(groq_api_key):
+        if api_key:
+            if validate_api_key(api_key, provider_key):
                 st.markdown('<div class="security-badge security-safe">✓ Valid format</div>', unsafe_allow_html=True)
-                st.session_state.groq_api_key = groq_api_key
+                st.session_state.api_key = api_key
+                st.session_state.ai_provider = provider_key
             else:
-                st.markdown('<div class="security-badge security-warning">✗ Invalid format</div>', unsafe_allow_html=True)
+                st.markdown(f'<div class="security-badge security-warning">✗ Invalid format ({provider_key})</div>', unsafe_allow_html=True)
     else:
         st.markdown('<div class="security-badge security-safe">✓ From environment</div>', unsafe_allow_html=True)
-        st.session_state.groq_api_key = groq_api_key
+        st.session_state.api_key = api_key
+        st.session_state.ai_provider = provider_key
 
     st.divider()
 
@@ -760,32 +796,44 @@ with st.expander("🔍 Column Information", expanded=False):
 llm = None
 agent = None
 
-groq_key = st.session_state.get("groq_api_key") or groq_api_key
+api_key = st.session_state.get("api_key") or get_api_key(st.session_state.get("ai_provider", "gemini"))
+ai_provider = st.session_state.get("ai_provider", "gemini")
 
-if groq_key:
-    if validate_api_key(groq_key):
+if api_key:
+    if validate_api_key(api_key, ai_provider):
         try:
-            llm = ChatGroq(
-                groq_api_key=groq_key,
-                model="qwen/qwen3.8-27b",
-                temperature=0
-            )
-            # SECURITY FIX: allow_dangerous_code=False to prevent RCE
-            agent = create_pandas_dataframe_agent(
-                llm,
-                df,
-                verbose=False,
-                allow_dangerous_code=False,
-                handle_parsing_errors=True
-            )
+            if ai_provider == "groq":
+                # from langchain_groq import ChatGroq  # COMMENTED OUT
+                # llm = ChatGroq(
+                #     groq_api_key=api_key,
+                #     model="qwen/qwen3.8-27b",
+                #     temperature=0
+                # )
+                st.info("Groq provider is commented out. Please select Gemini.")
+            else:
+                llm = ChatGoogleGenerativeAI(
+                    google_api_key=api_key,
+                    model="gemini-1.5-flash",
+                    temperature=0
+                )
+                # SECURITY FIX: allow_dangerous_code=False to prevent RCE
+                agent = create_pandas_dataframe_agent(
+                    llm,
+                    df,
+                    verbose=False,
+                    allow_dangerous_code=False,
+                    handle_parsing_errors=True
+                )
+
             st.session_state.agent = agent
             st.session_state.llm = llm
+
         except Exception as e:
             st.error("AI initialization failed. Please check your API key.")
     else:
-        st.warning("Please enter a valid Groq API key (starts with 'gsk_').")
+        st.warning(f"Please enter a valid {ai_provider} API key.")
 else:
-    st.info("👈 Enter your Groq API key in the sidebar to activate AI features.")
+    st.info("👈 Enter your API key in the sidebar to activate AI features.")
 
 
 # =====================================================
@@ -841,7 +889,7 @@ with tab1:
     if question:
         agent_instance = st.session_state.get("agent")
         if not agent_instance:
-            st.error("Please configure your Groq API key first.")
+            st.error("Please configure your API key in the sidebar first.")
         else:
             st.session_state.chat_history.append({
                 "role": "user",
@@ -1055,7 +1103,7 @@ with tab4:
     if generate:
         llm_instance = st.session_state.get("llm")
         if not llm_instance:
-            st.error("Please configure your Groq API key first.")
+            st.error("Please configure your API key in the sidebar first.")
         else:
             try:
                 stats = df.describe(include="all").to_string()

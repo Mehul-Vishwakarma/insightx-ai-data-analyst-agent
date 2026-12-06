@@ -1,5 +1,6 @@
 import os
 import re
+from pathlib import Path
 import streamlit as st
 import pandas as pd
 import duckdb
@@ -15,7 +16,8 @@ from langchain_experimental.agents import create_pandas_dataframe_agent
 # 1. CONFIGURATION
 # =====================================================
 
-load_dotenv()
+BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(dotenv_path=BASE_DIR / ".env", encoding="utf-8")
 
 st.set_page_config(
     page_title="InsightX | AI Data Analyst",

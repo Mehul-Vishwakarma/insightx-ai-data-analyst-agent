@@ -1,0 +1,43 @@
+# Root workspace .gitignore
+# NOTE: The workspace root is intentionally NOT a git repository.
+# This file is kept as a template in case the root is later initialised as a
+# "tracker" repo where individual projects are committed separately.
+
+# Ignore every sub-project; track only root-level docs.
+*
+!.gitignore
+!README.md
+!LICENSE
+
+# OS / editor noise (kept for reference)
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
+
+# Dependencies / environments
+node_modules/
+venv/
+.venv/
+env/
+__pycache__/
+*.pyc
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Build output
+dist/
+build/
+.next/
+out/
+coverage/
+
+# Logs / caches
+*.log
+.pytest_cache/
+.cache/
+.gstack/

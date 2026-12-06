@@ -1,5 +1,4 @@
 import os
-import io
 import re
 import streamlit as st
 import pandas as pd
@@ -57,8 +56,13 @@ def validate_sql_query(query: str) -> tuple[bool, str]:
         if re.search(pattern, query_lower):
             return False, f"SQL keyword '{keyword.upper()}' is not allowed."
 
-    # Block multiple statements
-    if ";" in query_clean[:-1] if query_clean.endswith(";") else ";" in query_clean:
+    # Block multiple statements (semicolons not at the very end)
+    if query_clean.endswith(";"):
+        has_internal_semicolon = ";" in query_clean[:-1]
+    else:
+        has_internal_semicolon = ";" in query_clean
+
+    if has_internal_semicolon:
         return False, "Multiple SQL statements are not allowed."
 
     return True, ""
@@ -606,12 +610,19 @@ with st.sidebar:
         provider_key = "gemini"
         key_label = "Gemini / Google API Key"
         key_placeholder = "AIza..."
-        env_key = "GOOGLE_API_KEY"
     else:
         provider_key = "groq"
         key_label = "Groq API Key"
         key_placeholder = "gsk_..."
-        env_key = "GROQ_API_KEY"
+
+    # Detect provider change and reset AI state
+    previous_provider = st.session_state.get("previous_ai_provider")
+    if previous_provider and previous_provider != provider_key:
+        st.session_state.pop("agent", None)
+        st.session_state.pop("llm", None)
+        st.session_state.pop("api_key", None)
+        st.session_state.ai_provider = provider_key
+    st.session_state.previous_ai_provider = provider_key
 
     api_key = get_api_key(provider_key)
 
@@ -796,20 +807,17 @@ with st.expander("🔍 Column Information", expanded=False):
 llm = None
 agent = None
 
-api_key = st.session_state.get("api_key") or get_api_key(st.session_state.get("ai_provider", "gemini"))
-ai_provider = st.session_state.get("ai_provider", "gemini")
+api_key = st.session_state.get("api_key") or get_api_key(provider_key)
+ai_provider = provider_key
 
 if api_key:
     if validate_api_key(api_key, ai_provider):
         try:
             if ai_provider == "groq":
                 # from langchain_groq import ChatGroq  # COMMENTED OUT
-                # llm = ChatGroq(
-                #     groq_api_key=api_key,
-                #     model="qwen/qwen3.8-27b",
-                #     temperature=0
-                # )
+                # Groq is disabled — only Gemini is active
                 st.info("Groq provider is commented out. Please select Gemini.")
+                # Do NOT overwrite session state with None — preserve existing agent
             else:
                 llm = ChatGoogleGenerativeAI(
                     google_api_key=api_key,
@@ -825,8 +833,9 @@ if api_key:
                     handle_parsing_errors=True
                 )
 
-            st.session_state.agent = agent
-            st.session_state.llm = llm
+                st.session_state.agent = agent
+                st.session_state.llm = llm
+                st.session_state.api_key = api_key
 
         except Exception as e:
             st.error("AI initialization failed. Please check your API key.")
@@ -1183,7 +1192,7 @@ st.markdown("""
     <div class="footer-brand">✦ InsightX AI</div>
     <div style="font-size: 13px;">Intelligent Analytics • AI-Powered Insights • Smart Decisions</div>
     <div style="font-size: 11px; margin-top: 8px; opacity: 0.6;">
-        Built with Python | Streamlit | DuckDB | Groq AI | Plotly
+        Built with Python | Streamlit | DuckDB | Google Gemini | Plotly
     </div>
 </div>
 """, unsafe_allow_html=True)

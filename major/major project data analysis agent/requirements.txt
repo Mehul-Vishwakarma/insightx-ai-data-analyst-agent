@@ -1,11 +1,10 @@
-streamlit
-langchain
-# langchain-groq  # COMMENTED OUT - using Gemini instead
-langchain-google-genai
-langchain-experimental
-protobuf==5.29.6  # Pinned: verified working with Streamlit 1.40 + langchain-google-genai on system Python
-pandas
-matplotlib
-duckdb
-python-dotenv
-openpyxl
+streamlit==1.40.0
+langchain==0.3.0
+langchain-google-genai==2.0.0
+langchain-experimental==0.3.0
+protobuf==5.29.6
+pandas==2.2.0
+duckdb==1.0.0
+python-dotenv==1.0.0
+openpyxl==3.1.0
+plotly==5.22.0

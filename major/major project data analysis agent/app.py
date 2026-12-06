@@ -126,6 +126,15 @@ def validate_api_key(key: str, provider: str = "gemini") -> bool:
         return key.startswith("AIza") and len(key) >= 20
 
 
+def format_bytes(num: int) -> str:
+    """Human-readable file size."""
+    for unit in ["B", "KB", "MB", "GB"]:
+        if abs(num) < 1024.0:
+            return f"{num:,.2f} {unit}"
+        num /= 1024.0
+    return f"{num:,.2f} TB"
+
+
 def log_security_event(event_type: str, details: str):
     """Log security events for audit trail."""
     if SESSION_SECURITY_EVENTS not in st.session_state:
@@ -339,7 +348,6 @@ with st.sidebar:
                 # Store only masked version and hash - never plaintext in session
                 st.session_state[SESSION_API_KEY_MASKED] = mask_api_key(api_key)
                 st.session_state[SESSION_API_KEY_HASH] = hash_api_key(api_key)
-                st.session_state.api_key = api_key  # Temporary, cleared after init
                 st.session_state.ai_provider = provider_key
             else:
                 st.markdown(f'<div class="security-badge security-warning">✗ Invalid format ({provider_key})</div>', unsafe_allow_html=True)
@@ -347,7 +355,6 @@ with st.sidebar:
         st.markdown('<div class="security-badge security-safe">✓ From environment</div>', unsafe_allow_html=True)
         st.session_state[SESSION_API_KEY_MASKED] = mask_api_key(api_key)
         st.session_state[SESSION_API_KEY_HASH] = hash_api_key(api_key)
-        st.session_state.api_key = api_key
         st.session_state.ai_provider = provider_key
 
     # Show masked key if available
@@ -708,14 +715,16 @@ with tab2:
         )
 
     with chart_col2:
-        st.selectbox("Chart Theme", ["Plotly Dark", "Default", "Presentation"], key="chart_theme")
+        theme_label = st.selectbox("Chart Theme", ["Plotly Dark", "Default", "Presentation"], key="chart_theme")
+    theme_map = {"Plotly Dark": "plotly_dark", "Default": "plotly", "Presentation": "plotly_white"}
+    chart_template = theme_map.get(theme_label, "plotly_dark")
 
     available_columns = df.columns.tolist()
 
     if chart_type == "Histogram":
         col = st.selectbox("Select numeric column", numeric_columns, key="hist_col") if numeric_columns else None
         if col:
-            fig = px.histogram(df, x=col, title=f"Distribution of {col}", template="plotly_dark", color_discrete_sequence=["#818cf8"])
+            fig = px.histogram(df, x=col, title=f"Distribution of {col}", template=chart_template, color_discrete_sequence=["#818cf8"])
             fig.update_layout(bargap=0.12)
             st.plotly_chart(fig, use_container_width=True)
         else:
@@ -726,14 +735,14 @@ with tab2:
         top_n = st.slider("Number of categories", min_value=5, max_value=30, value=10)
         counts = df[col].astype(str).value_counts().head(top_n)
         fig = px.bar(x=counts.index, y=counts.values, title=f"Top Categories - {col}",
-                     labels={"x": col, "y": "Count"}, template="plotly_dark",
+                     labels={"x": col, "y": "Count"}, template=chart_template,
                      color=counts.values, color_continuous_scale="Purples")
         st.plotly_chart(fig, use_container_width=True)
 
     elif chart_type == "Line Chart":
         if numeric_columns:
             col = st.selectbox("Select numeric column", numeric_columns, key="line_col")
-            fig = px.line(df, y=col, title=f"Trend Analysis - {col}", template="plotly_dark", markers=True)
+            fig = px.line(df, y=col, title=f"Trend Analysis - {col}", template=chart_template, markers=True)
             st.plotly_chart(fig, use_container_width=True)
         else:
             st.info("No numeric columns available.")
@@ -745,7 +754,7 @@ with tab2:
                 x = st.selectbox("X Axis", numeric_columns, key="scatter_x")
             with y_col:
                 y = st.selectbox("Y Axis", numeric_columns, index=1, key="scatter_y")
-            fig = px.scatter(df, x=x, y=y, title=f"{x} vs {y}", template="plotly_dark", color_discrete_sequence=["#a78bfa"])
+            fig = px.scatter(df, x=x, y=y, title=f"{x} vs {y}", template=chart_template, color_discrete_sequence=["#a78bfa"])
             st.plotly_chart(fig, use_container_width=True)
         else:
             st.info("At least two numeric columns are required.")
@@ -753,7 +762,7 @@ with tab2:
     elif chart_type == "Box Plot":
         if numeric_columns:
             col = st.selectbox("Select numeric column", numeric_columns, key="box_col")
-            fig = px.box(df, y=col, title=f"Outlier Analysis - {col}", template="plotly_dark", points="outliers")
+            fig = px.box(df, y=col, title=f"Outlier Analysis - {col}", template=chart_template, points="outliers")
             st.plotly_chart(fig, use_container_width=True)
         else:
             st.info("No numeric columns available.")
@@ -763,7 +772,7 @@ with tab2:
             col = st.selectbox("Select category", categorical_columns, key="pie_col")
             counts = df[col].astype(str).value_counts().head(10)
             fig = px.pie(names=counts.index, values=counts.values, title=f"Category Distribution - {col}",
-                         template="plotly_dark", hole=0.45)
+                         template=chart_template, hole=0.45)
             st.plotly_chart(fig, use_container_width=True)
         else:
             st.info("No categorical columns available.")
@@ -871,6 +880,8 @@ with tab4:
         "Report Type",
         ["Complete Executive Report", "Business Insights", "Trend Analysis", "Anomaly Analysis"]
     )
+
+    st.info("🔒 Privacy: generating a report sends dataset shape, column names, descriptive statistics and the first 10 rows to Google Gemini. Do not use with confidential or personal data unless authorized.", icon="🔒")
 
     generate = st.button("✦ Generate AI Report", use_container_width=True)
 

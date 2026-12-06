@@ -81,7 +81,7 @@ echo "GOOGLE_API_KEY=your_key_here" > .env
 streamlit run app.py
 ```
 
-> **Note:** `protobuf==5.29.6` is pinned in `requirements.txt`. Protobuf 6.x removes the `is_repeated` attribute and is incompatible with both Streamlit and `langchain-google-genai`. Do not upgrade protobuf.
+> **Note:** `protobuf==5.29.6` is pinned in `requirements.txt`. This version is verified working with Streamlit and `langchain-google-genai`. Protobuf 6.x/7.x may cause `is_repeated` attribute errors. Do not upgrade protobuf.
 
 Get a free Gemini API key at [aistudio.google.com](https://aistudio.google.com).
 

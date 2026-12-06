@@ -3,7 +3,7 @@ langchain
 # langchain-groq  # COMMENTED OUT - using Gemini instead
 langchain-google-genai
 langchain-experimental
-protobuf==5.29.6  # Pinned: protobuf 6.x breaks 'is_repeated' attribute and streamlit compatibility
+protobuf==5.29.6  # Pinned: verified working with Streamlit 1.40 + langchain-google-genai on system Python
 pandas
 matplotlib
 duckdb

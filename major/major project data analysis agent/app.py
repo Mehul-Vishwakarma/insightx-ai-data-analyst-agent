@@ -27,46 +27,35 @@ st.set_page_config(
 # 2. SECURITY CONFIGURATION
 # =====================================================
 
-# Allowed SQL keywords - only SELECT and WITH are permitted
 ALLOWED_SQL_PREFIXES = ("select", "with")
 
-# Dangerous SQL keywords that must be blocked
 DANGEROUS_SQL_KEYWORDS = [
     "drop", "delete", "insert", "update", "alter", "create",
     "truncate", "replace", "attach", "detach", "pragma",
     "copy", "export", "import", "load", "unload"
 ]
 
-# Max rows for SQL results to prevent memory exhaustion
 MAX_SQL_RESULT_ROWS = 10000
-
-# Max chat history length
 MAX_CHAT_HISTORY = 100
 
 
 def validate_sql_query(query: str) -> tuple[bool, str]:
-    """
-    Validate SQL query for safety.
-    Returns (is_safe, error_message).
-    """
+    """Validate SQL query for safety."""
     if not query or not query.strip():
         return False, "Query cannot be empty."
 
     query_clean = query.strip().rstrip(";").strip()
     query_lower = query_clean.lower()
 
-    # Check prefix - must start with SELECT or WITH
     if not query_lower.startswith(ALLOWED_SQL_PREFIXES):
         return False, "Only SELECT and WITH queries are allowed for security."
 
-    # Check for dangerous keywords
     for keyword in DANGEROUS_SQL_KEYWORDS:
-        # Match keyword as whole word (not part of another word)
         pattern = r'\b' + re.escape(keyword) + r'\b'
         if re.search(pattern, query_lower):
             return False, f"SQL keyword '{keyword.upper()}' is not allowed."
 
-    # Block multiple statements (semicolons inside)
+    # Block multiple statements
     if ";" in query_clean[:-1] if query_clean.endswith(";") else ";" in query_clean:
         return False, "Multiple SQL statements are not allowed."
 
@@ -74,43 +63,40 @@ def validate_sql_query(query: str) -> tuple[bool, str]:
 
 
 def sanitize_error_message(error: Exception) -> str:
-    """
-    Sanitize error messages to avoid leaking system details.
-    """
+    """Sanitize error messages to avoid leaking system details."""
     msg = str(error)
-    # Remove file paths
     msg = re.sub(r'[A-Za-z]:\\[^\s]*', '[path]', msg)
     msg = re.sub(r'/[^\s]*', '[path]', msg)
-    # Remove connection strings and API key patterns
     msg = re.sub(r'gsk_[a-zA-Z0-9]+', '[REDACTED]', msg)
     msg = re.sub(r'sk-[a-zA-Z0-9]+', '[REDACTED]', msg)
-    return msg[:200]  # Limit length
+    return msg[:200]
 
 
 def validate_api_key(key: str) -> bool:
-    """
-    Basic validation for Groq API key format.
-    """
+    """Basic validation for Groq API key format."""
     if not key or not key.strip():
         return False
     key = key.strip()
-    # Groq keys start with 'gsk_' and are at least 20 chars
     return key.startswith("gsk_") and len(key) >= 20
 
 
 # =====================================================
-# 3. CUSTOM CSS - PREMIUM UI
+# 3. CUSTOM CSS - MODERN PREMIUM UI
 # =====================================================
 
 st.markdown("""
 <style>
 
+/* Import modern font */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+
 /* Main application */
 .stApp {
     background:
-        radial-gradient(ellipse at 10% 0%, #1b1940 0%, transparent 40%),
-        linear-gradient(135deg, #090d19, #101426 55%, #111827);
-    color: #f1f5f9;
+        radial-gradient(ellipse at 10% 0%, #1e1b4b 0%, transparent 40%),
+        linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #0f172a 100%);
+    color: #f8fafc;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 /* Remove top header background */
@@ -118,212 +104,411 @@ header[data-testid="stHeader"] {
     background: transparent;
 }
 
-/* Main content */
+/* Main content padding */
 .block-container {
     padding-top: 2rem;
-    padding-bottom: 3rem;
-    max-width: 1450px;
+    padding-bottom: 4rem;
+    max-width: 1400px;
 }
 
-/* Sidebar */
+/* Sidebar styling */
 section[data-testid="stSidebar"] {
-    background: linear-gradient(180deg, #111629, #17152b);
-    border-right: 1px solid #292d4b;
+    background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);
+    border-right: 1px solid #334155;
+    font-family: 'Inter', sans-serif;
 }
 
-/* Sidebar text */
 section[data-testid="stSidebar"] * {
     color: #e2e8f0;
+    font-family: 'Inter', sans-serif;
 }
 
-/* Main heading */
+/* Hero Section */
+.hero-container {
+    text-align: center;
+    padding: 3rem 0 2rem 0;
+    animation: fadeUp 0.8s ease-out;
+}
+
 .hero-title {
-    font-size: 46px;
-    font-weight: 850;
-    letter-spacing: -2px;
-    background: linear-gradient(90deg, #60a5fa, #a78bfa, #22d3ee);
+    font-size: 52px;
+    font-weight: 800;
+    letter-spacing: -1px;
+    background: linear-gradient(135deg, #60a5fa 0%, #a78bfa 50%, #22d3ee 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
-    animation: fadeUp 0.9s ease-out;
+    margin-bottom: 0.5rem;
 }
 
 .hero-subtitle {
-    color: #9ca3af;
-    font-size: 16px;
-    margin-top: -10px;
-    margin-bottom: 25px;
+    color: #94a3b8;
+    font-size: 18px;
+    font-weight: 400;
+    margin-bottom: 2rem;
 }
 
-/* Animations */
 @keyframes fadeUp {
-    from {
-        opacity: 0;
-        transform: translateY(20px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
+    from { opacity: 0; transform: translateY(30px); }
+    to { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes pulseGlow {
-    0%, 100% {
-        box-shadow: 0 0 10px rgba(139,92,246,0.10);
-    }
-    50% {
-        box-shadow: 0 0 22px rgba(139,92,246,0.28);
-    }
+/* Feature badges */
+.feature-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+    margin: 2px;
 }
 
-/* Dashboard cards */
+.feature-ai {
+    background: rgba(139, 92, 246, 0.15);
+    color: #a78bfa;
+    border: 1px solid rgba(139, 92, 246, 0.3);
+}
+
+.feature-chart {
+    background: rgba(59, 130, 246, 0.15);
+    color: #60a5fa;
+    border: 1px solid rgba(59, 130, 246, 0.3);
+}
+
+.feature-sql {
+    background: rgba(16, 185, 129, 0.15);
+    color: #34d399;
+    border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.feature-report {
+    background: rgba(236, 72, 153, 0.15);
+    color: #f472b6;
+    border: 1px solid rgba(236, 72, 153, 0.3);
+}
+
+/* Metric cards */
 div[data-testid="stMetric"] {
-    background: rgba(30, 41, 75, 0.55);
-    border: 1px solid rgba(129, 140, 248, 0.23);
+    background: rgba(30, 41, 59, 0.6);
+    border: 1px solid rgba(148, 163, 184, 0.15);
     border-radius: 16px;
     padding: 20px;
     transition: all 0.3s ease;
-    animation: fadeUp 0.8s ease;
+    backdrop-filter: blur(10px);
 }
 
 div[data-testid="stMetric"]:hover {
-    transform: translateY(-5px);
-    border-color: #818cf8;
-    animation: pulseGlow 2s infinite;
+    border-color: rgba(139, 92, 246, 0.4);
+    transform: translateY(-4px);
+    box-shadow: 0 10px 30px -10px rgba(139, 92, 246, 0.2);
 }
 
 /* Buttons */
 .stButton > button,
 .stDownloadButton > button {
-    background: linear-gradient(100deg, #6366f1, #9333ea);
+    background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
     color: white;
-    border: 1px solid transparent;
+    border: none;
     border-radius: 10px;
     font-weight: 600;
+    padding: 0.6rem 1.2rem;
     transition: all 0.25s ease;
+    font-family: 'Inter', sans-serif;
 }
 
 .stButton > button:hover,
 .stDownloadButton > button:hover {
     transform: translateY(-2px);
-    box-shadow: 0 5px 22px rgba(139,92,246,0.35);
-    border-color: #a78bfa;
-    color: white;
+    box-shadow: 0 8px 25px -5px rgba(79, 70, 229, 0.4);
+    background: linear-gradient(135deg, #4338ca 0%, #6d28d9 100%);
+}
+
+.stButton > button:active {
+    transform: translateY(0);
+}
+
+/* Secondary buttons */
+.stButton > button[kind="secondary"],
+div[data-testid="stButton"] button {
+    background: rgba(30, 41, 59, 0.6);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.stButton > button[kind="secondary"]:hover,
+div[data-testid="stButton"] button:hover {
+    background: rgba(51, 65, 85, 0.8);
+    border-color: rgba(139, 92, 246, 0.5);
 }
 
 /* Inputs */
 .stTextInput input,
 .stTextArea textarea,
-.stSelectbox div[data-baseweb="select"] {
-    background-color: #171d32;
+.stSelectbox div[data-baseweb="select"],
+.stNumberInput input {
+    background-color: rgba(30, 41, 59, 0.6);
     border-radius: 10px;
     color: #ffffff;
-    border-color: #343b5b;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    font-family: 'Inter', sans-serif;
+}
+
+.stTextInput input:focus,
+.stTextArea textarea:focus {
+    border-color: #818cf8;
+    box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.2);
 }
 
 /* File uploader */
 [data-testid="stFileUploader"] {
-    background: rgba(99,102,241,0.07);
-    border: 1px dashed #818cf8;
+    background: rgba(99, 102, 241, 0.08);
+    border: 2px dashed rgba(139, 92, 246, 0.4);
     border-radius: 16px;
-    padding: 15px;
+    padding: 25px;
+    text-align: center;
     transition: all 0.3s ease;
 }
 
 [data-testid="stFileUploader"]:hover {
-    border-color: #22d3ee;
-    background: rgba(99,102,241,0.13);
+    border-color: #a78bfa;
+    background: rgba(99, 102, 241, 0.15);
+    transform: scale(1.02);
 }
 
 /* Tabs */
 .stTabs [data-baseweb="tab-list"] {
-    gap: 12px;
-    background: rgba(30,41,59,0.55);
-    padding: 9px;
-    border-radius: 13px;
+    gap: 8px;
+    background: rgba(30, 41, 59, 0.4);
+    padding: 8px;
+    border-radius: 14px;
+    border: 1px solid rgba(148, 163, 184, 0.1);
 }
 
 .stTabs [data-baseweb="tab"] {
     background: transparent;
-    border-radius: 9px;
+    border-radius: 10px;
+    color: #94a3b8;
+    padding: 12px 20px;
+    font-weight: 500;
+    font-family: 'Inter', sans-serif;
+    transition: all 0.25s ease;
+}
+
+.stTabs [data-baseweb="tab"]:hover {
     color: #cbd5e1;
-    padding: 10px 17px;
+    background: rgba(148, 163, 184, 0.1);
 }
 
 .stTabs [aria-selected="true"] {
-    background: linear-gradient(100deg, #4f46e5, #7c3aed);
+    background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
     color: white !important;
+    box-shadow: 0 4px 15px -5px rgba(79, 70, 229, 0.4);
 }
 
 .stTabs [data-baseweb="tab-highlight"] {
     background-color: transparent;
 }
 
-/* Section cards */
+/* Panel cards */
 .panel {
-    background: rgba(30,41,75,0.48);
-    border: 1px solid rgba(129,140,248,0.19);
+    background: rgba(30, 41, 59, 0.5);
+    border: 1px solid rgba(148, 163, 184, 0.15);
     border-radius: 16px;
-    padding: 20px;
-    margin-bottom: 15px;
-    animation: fadeUp 0.6s ease;
+    padding: 24px;
+    margin-bottom: 1.5rem;
+    backdrop-filter: blur(10px);
+    transition: all 0.3s ease;
+}
+
+.panel:hover {
+    border-color: rgba(139, 92, 246, 0.3);
 }
 
 .panel-title {
     color: #c4b5fd;
-    font-size: 19px;
+    font-size: 18px;
     font-weight: 700;
-    margin-bottom: 8px;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
 }
 
 .muted {
     color: #94a3b8;
     font-size: 13px;
+    font-weight: 400;
 }
 
+/* Alerts */
 .stAlert {
     border-radius: 12px;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    background: rgba(30, 41, 59, 0.6);
 }
 
 /* Dataframe */
 [data-testid="stDataFrame"] {
-    border: 1px solid #343b5b;
+    border: 1px solid rgba(148, 163, 184, 0.15);
     border-radius: 12px;
+    overflow: hidden;
 }
 
 /* Chat messages */
 [data-testid="stChatMessage"] {
-    background: rgba(30,41,75,0.6);
-    border: 1px solid rgba(129,140,248,0.15);
+    background: rgba(30, 41, 59, 0.5);
+    border: 1px solid rgba(148, 163, 184, 0.15);
     border-radius: 14px;
-    padding: 12px;
-    margin-bottom: 10px;
+    padding: 16px;
+    margin-bottom: 12px;
+    backdrop-filter: blur(10px);
+}
+
+[data-testid="stChatMessage"][data-testid="stChatMessage-content"] {
+    color: #f8fafc;
 }
 
 /* Divider */
 hr {
-    border-color: #303653;
+    border-color: rgba(148, 163, 184, 0.15);
+    margin: 2rem 0;
 }
 
 /* Security badge */
 .security-badge {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     padding: 4px 10px;
     border-radius: 20px;
     font-size: 11px;
     font-weight: 700;
-    margin-left: 8px;
 }
 
 .security-safe {
-    background: rgba(52, 211, 153, 0.15);
-    color: #34d399;
-    border: 1px solid rgba(52, 211, 153, 0.3);
+    background: rgba(34, 197, 94, 0.15);
+    color: #4ade80;
+    border: 1px solid rgba(34, 197, 94, 0.3);
 }
 
 .security-warning {
-    background: rgba(249, 168, 112, 0.15);
+    background: rgba(251, 146, 60, 0.15);
     color: #fb923c;
-    border: 1px solid rgba(249, 168, 112, 0.3);
+    border: 1px solid rgba(251, 146, 60, 0.3);
+}
+
+/* Feature grid */
+.feature-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 1.5rem;
+    margin: 2rem 0;
+}
+
+.feature-card {
+    background: rgba(30, 41, 59, 0.5);
+    border: 1px solid rgba(148, 163, 184, 0.15);
+    border-radius: 20px;
+    padding: 24px;
+    transition: all 0.3s ease;
+    backdrop-filter: blur(10px);
+}
+
+.feature-card:hover {
+    border-color: rgba(139, 92, 246, 0.4);
+    transform: translateY(-4px);
+    box-shadow: 0 12px 40px -12px rgba(0, 0, 0, 0.3);
+}
+
+.feature-icon {
+    font-size: 32px;
+    margin-bottom: 16px;
+    display: block;
+}
+
+.feature-title {
+    font-size: 20px;
+    font-weight: 700;
+    color: #f8fafc;
+    margin-bottom: 8px;
+}
+
+.feature-desc {
+    color: #94a3b8;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+/* Footer */
+.footer {
+    text-align: center;
+    padding: 2rem 0;
+    color: #64748b;
+    border-top: 1px solid rgba(148, 163, 184, 0.1);
+    margin-top: 3rem;
+}
+
+.footer-brand {
+    font-size: 18px;
+    font-weight: 700;
+    color: #a78bfa;
+    margin-bottom: 4px;
+}
+
+/* Empty state */
+.empty-state {
+    text-align: center;
+    padding: 4rem 2rem;
+    animation: fadeUp 0.8s ease-out;
+}
+
+.empty-icon {
+    font-size: 64px;
+    margin-bottom: 1rem;
+    display: block;
+    opacity: 0.6;
+}
+
+.empty-title {
+    font-size: 28px;
+    font-weight: 700;
+    color: #f8fafc;
+    margin-bottom: 8px;
+}
+
+.empty-desc {
+    color: #94a3b8;
+    font-size: 16px;
+    max-width: 500px;
+    margin: 0 auto 2rem auto;
+    line-height: 1.6;
+}
+
+/* Suggestion buttons */
+.stButton > button {
+    width: 100%;
+    text-align: left;
+    padding: 12px 16px;
+    font-size: 14px;
+}
+
+/* Spinner overlay */
+.stSpinner {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 2rem;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .hero-title {
+        font-size: 36px;
+    }
+    .block-container {
+        padding-left: 1rem;
+        padding-right: 1rem;
+    }
 }
 
 </style>
@@ -336,15 +521,12 @@ hr {
 
 def get_api_key():
     """Get API key from environment, Streamlit secrets or sidebar."""
-
     key = os.getenv("GROQ_API_KEY")
-
     if not key:
         try:
             key = st.secrets.get("GROQ_API_KEY")
         except Exception:
             key = None
-
     return key or ""
 
 
@@ -355,10 +537,8 @@ def format_bytes(size):
 def initialize_chat():
     if "chat_history" not in st.session_state:
         st.session_state.chat_history = []
-
     if "df_loaded" not in st.session_state:
         st.session_state.df_loaded = False
-
     if "current_df_name" not in st.session_state:
         st.session_state.current_df_name = None
 
@@ -381,14 +561,14 @@ def reset_state_on_new_upload(new_file_name: str):
 with st.sidebar:
 
     st.markdown("""
-    <div style="padding:10px 0 20px 0;">
-        <div style="font-size:31px;font-weight:850;
-        background:linear-gradient(90deg,#60a5fa,#a78bfa);
+    <div style="padding:20px 0 24px 0; text-align: center;">
+        <div style="font-size:34px;font-weight:800;
+        background:linear-gradient(135deg,#60a5fa 0%,#a78bfa 100%);
         -webkit-background-clip:text;
-        -webkit-text-fill-color:transparent;">
+        -webkit-text-fill-color:transparent; margin-bottom:8px;">
             ✦ InsightX
         </div>
-        <div style="color:#94a3b8;font-size:12px;">
+        <div style="color:#94a3b8;font-size:12px;font-weight:500; letter-spacing: 1px;">
             INTELLIGENT DATA ANALYTICS
         </div>
     </div>
@@ -397,6 +577,7 @@ with st.sidebar:
     st.divider()
 
     st.markdown("### ⚙️ Configuration")
+    st.markdown('<div class="muted" style="margin-bottom: 12px;">Connect your AI provider</div>', unsafe_allow_html=True)
 
     groq_api_key = get_api_key()
 
@@ -404,28 +585,31 @@ with st.sidebar:
         groq_api_key = st.text_input(
             "Groq API Key",
             type="password",
-            placeholder="gsk_..."
+            placeholder="gsk_...",
+            label_visibility="collapsed"
         )
 
         if groq_api_key:
             if validate_api_key(groq_api_key):
-                st.success("API key format looks valid")
+                st.markdown('<div class="security-badge security-safe">✓ Valid format</div>', unsafe_allow_html=True)
                 st.session_state.groq_api_key = groq_api_key
             else:
-                st.error("Invalid API key format. Groq keys start with 'gsk_'")
+                st.markdown('<div class="security-badge security-warning">✗ Invalid format</div>', unsafe_allow_html=True)
     else:
-        st.success("API key configured from environment")
+        st.markdown('<div class="security-badge security-safe">✓ From environment</div>', unsafe_allow_html=True)
         st.session_state.groq_api_key = groq_api_key
 
     st.divider()
 
     st.markdown("### 📊 Workspace")
-
     st.markdown("""
     <div class="panel">
-        <div class="muted">PLATFORM STATUS</div>
-        <h3 style="color:#34d399;margin:5px 0;">● Ready</h3>
-        <div class="muted">AI Data Analysis Workspace</div>
+        <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
+            <div style="width: 8px; height: 8px; background: #34d399; border-radius: 50%;"></div>
+            <div class="muted" style="font-size: 12px;">System Status</div>
+        </div>
+        <div style="font-size: 14px; font-weight: 600; color: #34d399;">● Ready</div>
+        <div class="muted" style="font-size: 12px; margin-top: 4px;">AI Data Analysis Workspace</div>
     </div>
     """, unsafe_allow_html=True)
 
@@ -435,22 +619,28 @@ with st.sidebar:
 
     st.divider()
 
-    # Security status indicator
+    # Security status
     st.markdown("### 🔒 Security")
     st.markdown("""
     <div class="panel">
-        <div class="muted">CODE EXECUTION</div>
-        <span class="security-badge security-safe">SANDBOXED</span>
-        <div class="muted" style="margin-top:8px;">SQL INJECTION</div>
-        <span class="security-badge security-safe">BLOCKED</span>
-        <div class="muted" style="margin-top:8px;">ERROR LEAKAGE</div>
-        <span class="security-badge security-safe">SANITIZED</span>
+        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px;">
+            <span class="security-badge security-safe" style="font-size: 10px;">SANDBOXED</span>
+            <span class="muted">Code execution</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px;">
+            <span class="security-badge security-safe" style="font-size: 10px;">BLOCKED</span>
+            <span class="muted">SQL injection</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; font-size: 12px;">
+            <span class="security-badge security-safe" style="font-size: 10px;">SANITIZED</span>
+            <span class="muted">Error messages</span>
+        </div>
     </div>
     """, unsafe_allow_html=True)
 
-    st.markdown("""<div style="color:#64748b;font-size:12px;text-align:center;">
+    st.markdown("""<div style="color:#64748b;font-size:11px;text-align:center;margin-top:16px;">
         InsightX v2.0.0<br>
-        Built with Python & Streamlit
+        Secure • Fast • Intelligent
     </div>""", unsafe_allow_html=True)
 
 
@@ -458,17 +648,18 @@ with st.sidebar:
 # 5. MAIN HEADER
 # =====================================================
 
-st.markdown(
-    '<div class="hero-title">✦ InsightX AI</div>',
-    unsafe_allow_html=True
-)
-
-st.markdown(
-    '<div class="hero-subtitle">'
-    'Transform raw data into intelligent business decisions.'
-    '</div>',
-    unsafe_allow_html=True
-)
+st.markdown("""
+<div class="hero-container">
+    <div class="hero-title">✦ InsightX AI</div>
+    <div class="hero-subtitle">Transform raw data into intelligent business decisions</div>
+    <div style="display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;">
+        <span class="feature-badge feature-ai">🤖 Ask AI</span>
+        <span class="feature-badge feature-chart">📊 Visualize</span>
+        <span class="feature-badge feature-sql">💻 SQL Lab</span>
+        <span class="feature-badge feature-report">📑 Reports</span>
+    </div>
+</div>
+""", unsafe_allow_html=True)
 
 
 # =====================================================
@@ -480,21 +671,22 @@ st.markdown("### 📂 Upload Your Dataset")
 uploaded = st.file_uploader(
     "Drag and drop your CSV or Excel file",
     type=["csv", "xlsx"],
-    help="Upload a CSV or XLSX file to begin analysis."
+    help="Upload a CSV or XLSX file to begin analysis.",
+    label_visibility="collapsed"
 )
 
 if not uploaded:
     st.markdown("""
-    <div class="panel" style="text-align:center;padding:35px;">
-        <div style="font-size:42px;">☁️</div>
-        <h3 style="color:#c4b5fd;">Your Data. Your Intelligence.</h3>
-        <p class="muted">
+    <div class="empty-state">
+        <div class="empty-icon">☁️</div>
+        <div class="empty-title">Your Data. Your Intelligence.</div>
+        <div class="empty-desc">
             Upload a dataset to unlock AI-powered insights,
-            interactive visualizations and business reports.
-        </p>
+            interactive visualizations, SQL queries, and
+            executive reports — all in one secure workspace.
+        </div>
     </div>
     """, unsafe_allow_html=True)
-
     st.stop()
 
 # Reset state if new file uploaded
@@ -540,28 +732,29 @@ with col4:
     st.metric("Duplicate Rows", f"{df.duplicated().sum():,}")
 
 st.markdown(
-    f'<div class="muted">📄 {uploaded.name} '
-    f'&nbsp; | &nbsp; 💾 {format_bytes(uploaded.size)}'
-    f' &nbsp; | &nbsp; 🟢 Dataset loaded successfully</div>',
+    f'<div style="display: flex; justify-content: space-between; align-items: center; color: #94a3b8; font-size: 13px; margin-top: 8px;">'
+    f'<span>📄 {uploaded.name}</span>'
+    f'<span>💾 {format_bytes(uploaded.size)}</span>'
+    f'<span style="color: #34d399;">🟢 Loaded successfully</span>'
+    f'</div>',
     unsafe_allow_html=True
 )
 
-with st.expander("👁️ Preview Dataset"):
+with st.expander("👁️ Preview Dataset", expanded=False):
     st.dataframe(df.head(100), use_container_width=True)
 
-with st.expander("🔍 Column Information"):
+with st.expander("🔍 Column Information", expanded=False):
     info_df = pd.DataFrame({
         "Column": df.columns,
         "Data Type": df.dtypes.astype(str).values,
         "Missing Values": df.isnull().sum().values,
         "Unique Values": df.nunique().values
     })
-
     st.dataframe(info_df, use_container_width=True)
 
 
 # =====================================================
-# 9. INITIALIZE AI (SECURE - no dangerous code execution)
+# 9. INITIALIZE AI (SECURE)
 # =====================================================
 
 llm = None
@@ -570,18 +763,14 @@ agent = None
 groq_key = st.session_state.get("groq_api_key") or groq_api_key
 
 if groq_key:
-
     if validate_api_key(groq_key):
-
         try:
             llm = ChatGroq(
                 groq_api_key=groq_key,
                 model="qwen/qwen3.8-27b",
                 temperature=0
             )
-
             # SECURITY FIX: allow_dangerous_code=False to prevent RCE
-            # The agent will use safe pandas operations only
             agent = create_pandas_dataframe_agent(
                 llm,
                 df,
@@ -589,18 +778,14 @@ if groq_key:
                 allow_dangerous_code=False,
                 handle_parsing_errors=True
             )
-
             st.session_state.agent = agent
             st.session_state.llm = llm
-
         except Exception as e:
             st.error("AI initialization failed. Please check your API key.")
     else:
         st.warning("Please enter a valid Groq API key (starts with 'gsk_').")
 else:
-    st.warning(
-        "Enter your Groq API key in the sidebar to activate AI features."
-    )
+    st.info("👈 Enter your Groq API key in the sidebar to activate AI features.")
 
 
 # =====================================================
@@ -622,16 +807,10 @@ tab1, tab2, tab3, tab4 = st.tabs([
 with tab1:
 
     st.markdown("### 🤖 AI Data Analyst")
-
-    st.markdown(
-        '<p class="muted">Ask questions about your dataset '
-        'using natural language.</p>',
-        unsafe_allow_html=True
-    )
+    st.markdown('<p class="muted">Ask questions about your dataset using natural language.</p>', unsafe_allow_html=True)
 
     # Suggested questions
     st.markdown("#### ✨ Suggested Questions")
-
     suggestions = [
         "Summarize this dataset",
         "Find important trends",
@@ -640,71 +819,48 @@ with tab1:
     ]
 
     suggestion_cols = st.columns(2)
-
     for i, suggestion in enumerate(suggestions):
         with suggestion_cols[i % 2]:
-            if st.button(suggestion, key=f"suggestion_{i}",
-                         use_container_width=True):
+            if st.button(suggestion, key=f"suggestion_{i}", use_container_width=True):
                 st.session_state.pending_question = suggestion
 
     initialize_chat()
 
     # Chat history
     st.markdown("#### 💬 Conversation")
-
     for message in st.session_state.chat_history:
-
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
 
     # Chat input
-    question = st.chat_input(
-        "Ask anything about your dataset..."
-    )
+    question = st.chat_input("Ask anything about your dataset...")
 
     if "pending_question" in st.session_state:
         question = st.session_state.pop("pending_question")
 
     if question:
-
         agent_instance = st.session_state.get("agent")
-
         if not agent_instance:
             st.error("Please configure your Groq API key first.")
-
         else:
             st.session_state.chat_history.append({
                 "role": "user",
                 "content": question
             })
-
             with st.chat_message("user"):
                 st.markdown(question)
-
             with st.chat_message("assistant"):
-
                 with st.spinner("✦ InsightX is analyzing your data..."):
-
                     try:
-                        response = agent_instance.invoke({
-                            "input": question
-                        })
-
+                        response = agent_instance.invoke({"input": question})
                         answer = response["output"]
-
                         st.markdown(answer)
-
-                        # Limit chat history to prevent memory issues
                         st.session_state.chat_history.append({
                             "role": "assistant",
                             "content": answer
                         })
-
                         if len(st.session_state.chat_history) > MAX_CHAT_HISTORY:
-                            st.session_state.chat_history = (
-                                st.session_state.chat_history[-MAX_CHAT_HISTORY:]
-                            )
-
+                            st.session_state.chat_history = st.session_state.chat_history[-MAX_CHAT_HISTORY:]
                     except Exception as e:
                         st.error("Analysis failed. Please try rephrasing your question.")
 
@@ -716,211 +872,83 @@ with tab1:
 with tab2:
 
     st.markdown("### 📊 Interactive Data Visualization")
+    st.markdown('<p class="muted">Explore your data through interactive charts and visual analytics.</p>', unsafe_allow_html=True)
 
-    st.markdown(
-        '<p class="muted">Explore your data through '
-        'interactive charts and visual analytics.</p>',
-        unsafe_allow_html=True
-    )
-
-    numeric_columns = df.select_dtypes(
-        include="number"
-    ).columns.tolist()
-
-    categorical_columns = df.select_dtypes(
-        include=["object", "category", "bool"]
-    ).columns.tolist()
+    numeric_columns = df.select_dtypes(include="number").columns.tolist()
+    categorical_columns = df.select_dtypes(include=["object", "category", "bool"]).columns.tolist()
 
     chart_col1, chart_col2 = st.columns(2)
 
     with chart_col1:
         chart_type = st.selectbox(
             "Select Chart Type",
-            [
-                "Histogram",
-                "Bar Chart",
-                "Line Chart",
-                "Scatter Plot",
-                "Box Plot",
-                "Pie Chart"
-            ]
+            ["Histogram", "Bar Chart", "Line Chart", "Scatter Plot", "Box Plot", "Pie Chart"]
         )
 
     with chart_col2:
-        st.selectbox(
-            "Chart Theme",
-            ["Plotly Dark", "Default", "Presentation"],
-            key="chart_theme"
-        )
+        st.selectbox("Chart Theme", ["Plotly Dark", "Default", "Presentation"], key="chart_theme")
 
     available_columns = df.columns.tolist()
 
     if chart_type == "Histogram":
-
-        col = st.selectbox(
-            "Select numeric column",
-            numeric_columns,
-            key="hist_col"
-        ) if numeric_columns else None
-
+        col = st.selectbox("Select numeric column", numeric_columns, key="hist_col") if numeric_columns else None
         if col:
-            fig = px.histogram(
-                df,
-                x=col,
-                title=f"Distribution of {col}",
-                template="plotly_dark",
-                color_discrete_sequence=["#818cf8"]
-            )
-
+            fig = px.histogram(df, x=col, title=f"Distribution of {col}", template="plotly_dark", color_discrete_sequence=["#818cf8"])
             fig.update_layout(bargap=0.12)
             st.plotly_chart(fig, use_container_width=True)
-
         else:
             st.info("No numeric columns available.")
 
     elif chart_type == "Bar Chart":
-
-        col = st.selectbox(
-            "Select column",
-            available_columns,
-            key="bar_col"
-        )
-
-        top_n = st.slider(
-            "Number of categories",
-            min_value=5,
-            max_value=30,
-            value=10
-        )
-
+        col = st.selectbox("Select column", available_columns, key="bar_col")
+        top_n = st.slider("Number of categories", min_value=5, max_value=30, value=10)
         counts = df[col].astype(str).value_counts().head(top_n)
-
-        fig = px.bar(
-            x=counts.index,
-            y=counts.values,
-            title=f"Top Categories - {col}",
-            labels={"x": col, "y": "Count"},
-            template="plotly_dark",
-            color=counts.values,
-            color_continuous_scale="Purples"
-        )
-
+        fig = px.bar(x=counts.index, y=counts.values, title=f"Top Categories - {col}",
+                     labels={"x": col, "y": "Count"}, template="plotly_dark",
+                     color=counts.values, color_continuous_scale="Purples")
         st.plotly_chart(fig, use_container_width=True)
 
     elif chart_type == "Line Chart":
-
         if numeric_columns:
-
-            col = st.selectbox(
-                "Select numeric column",
-                numeric_columns,
-                key="line_col"
-            )
-
-            fig = px.line(
-                df,
-                y=col,
-                title=f"Trend Analysis - {col}",
-                template="plotly_dark",
-                markers=True
-            )
-
+            col = st.selectbox("Select numeric column", numeric_columns, key="line_col")
+            fig = px.line(df, y=col, title=f"Trend Analysis - {col}", template="plotly_dark", markers=True)
             st.plotly_chart(fig, use_container_width=True)
-
         else:
             st.info("No numeric columns available.")
 
     elif chart_type == "Scatter Plot":
-
         if len(numeric_columns) >= 2:
-
             x_col, y_col = st.columns(2)
-
             with x_col:
-                x = st.selectbox(
-                    "X Axis",
-                    numeric_columns,
-                    key="scatter_x"
-                )
-
+                x = st.selectbox("X Axis", numeric_columns, key="scatter_x")
             with y_col:
-                y = st.selectbox(
-                    "Y Axis",
-                    numeric_columns,
-                    index=1,
-                    key="scatter_y"
-                )
-
-            fig = px.scatter(
-                df,
-                x=x,
-                y=y,
-                title=f"{x} vs {y}",
-                template="plotly_dark",
-                color_discrete_sequence=["#a78bfa"]
-            )
-
+                y = st.selectbox("Y Axis", numeric_columns, index=1, key="scatter_y")
+            fig = px.scatter(df, x=x, y=y, title=f"{x} vs {y}", template="plotly_dark", color_discrete_sequence=["#a78bfa"])
             st.plotly_chart(fig, use_container_width=True)
-
         else:
             st.info("At least two numeric columns are required.")
 
     elif chart_type == "Box Plot":
-
         if numeric_columns:
-
-            col = st.selectbox(
-                "Select numeric column",
-                numeric_columns,
-                key="box_col"
-            )
-
-            fig = px.box(
-                df,
-                y=col,
-                title=f"Outlier Analysis - {col}",
-                template="plotly_dark",
-                points="outliers"
-            )
-
+            col = st.selectbox("Select numeric column", numeric_columns, key="box_col")
+            fig = px.box(df, y=col, title=f"Outlier Analysis - {col}", template="plotly_dark", points="outliers")
             st.plotly_chart(fig, use_container_width=True)
-
         else:
             st.info("No numeric columns available.")
 
     elif chart_type == "Pie Chart":
-
         if categorical_columns:
-
-            col = st.selectbox(
-                "Select category",
-                categorical_columns,
-                key="pie_col"
-            )
-
+            col = st.selectbox("Select category", categorical_columns, key="pie_col")
             counts = df[col].astype(str).value_counts().head(10)
-
-            fig = px.pie(
-                names=counts.index,
-                values=counts.values,
-                title=f"Category Distribution - {col}",
-                template="plotly_dark",
-                hole=0.45
-            )
-
+            fig = px.pie(names=counts.index, values=counts.values, title=f"Category Distribution - {col}",
+                         template="plotly_dark", hole=0.45)
             st.plotly_chart(fig, use_container_width=True)
-
         else:
             st.info("No categorical columns available.")
 
     st.divider()
-
     st.markdown("#### 📋 Statistical Summary")
-
-    st.dataframe(
-        df.describe(include="all").T,
-        use_container_width=True
-    )
+    st.dataframe(df.describe(include="all").T, use_container_width=True)
 
 
 # =====================================================
@@ -930,19 +958,18 @@ with tab2:
 with tab3:
 
     st.markdown("### 💻 SQL Query Lab")
-
-    st.markdown(
-        '<p class="muted">Run SQL queries directly on your '
-        'uploaded dataset using DuckDB.</p>',
-        unsafe_allow_html=True
-    )
+    st.markdown('<p class="muted">Run SQL queries directly on your uploaded dataset using DuckDB.</p>', unsafe_allow_html=True)
 
     st.markdown("""<div class="panel">
-        <div class="panel-title">⚡ SQL Workspace</div>
-        <div class="muted">
-            Table name: <b>data</b> &nbsp; | &nbsp;
-            Engine: DuckDB &nbsp; | &nbsp;
-            Read-only: <span class="security-badge security-safe">YES</span>
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <div class="panel-title">⚡ SQL Workspace</div>
+            <div style="display: flex; gap: 12px;">
+                <span class="security-badge security-safe">READ-ONLY</span>
+                <span class="security-badge security-safe">DUCKDB</span>
+            </div>
+        </div>
+        <div class="muted" style="margin-top: 8px;">
+            Table name: <b>data</b> &nbsp;|&nbsp; Engine: DuckDB &nbsp;|&nbsp; Max results: 10,000 rows
         </div>
     </div>""", unsafe_allow_html=True)
 
@@ -954,82 +981,45 @@ with tab3:
     )
 
     col_run, col_clear = st.columns([1, 1])
-
     with col_run:
-        run_sql = st.button(
-            "▶ Execute Query",
-            use_container_width=True
-        )
-
+        run_sql = st.button("▶ Execute Query", use_container_width=True)
     with col_clear:
-        if st.button(
-            "↻ Reset Query",
-            use_container_width=True
-        ):
-            st.session_state.sql_editor = (
-                "SELECT * FROM data LIMIT 10"
-            )
+        if st.button("↻ Reset Query", use_container_width=True):
+            st.session_state.sql_editor = "SELECT * FROM data LIMIT 10"
             st.rerun()
 
     if run_sql:
-
-        # SECURITY FIX: Validate query before execution
         is_safe, error_msg = validate_sql_query(sql.strip())
-
         if not is_safe:
             st.error(f"Query rejected: {error_msg}")
-
         else:
             try:
                 query = sql.strip().rstrip(";")
-
-                # SECURITY FIX: Use context manager to ensure connection closes
                 with duckdb.connect(database=":memory:") as con:
                     con.register("data", df)
                     result = con.execute(query).df()
-
-                    # Limit result rows to prevent memory exhaustion
                     if len(result) > MAX_SQL_RESULT_ROWS:
                         result = result.head(MAX_SQL_RESULT_ROWS)
-                        st.warning(
-                            f"Result limited to {MAX_SQL_RESULT_ROWS} rows "
-                            f"for performance."
-                        )
-
-                st.success(
-                    f"Query executed successfully! "
-                    f"{len(result)} rows returned."
-                )
-
+                        st.warning(f"Result limited to {MAX_SQL_RESULT_ROWS} rows for performance.")
+                st.success(f"Query executed successfully! {len(result)} rows returned.")
                 st.markdown("#### 📊 Query Results")
-
-                st.dataframe(
-                    result,
-                    use_container_width=True
-                )
-
+                st.dataframe(result, use_container_width=True)
                 st.download_button(
                     "⬇ Download Query Results",
                     data=result.to_csv(index=False).encode("utf-8"),
                     file_name="insightx_sql_results.csv",
                     mime="text/csv"
                 )
-
             except Exception as e:
-                # SECURITY FIX: Sanitize error message
                 st.error(f"SQL Error: {sanitize_error_message(e)}")
 
     with st.expander("📚 SQL Examples"):
-
         st.code("""
 -- View first 10 rows
 SELECT * FROM data LIMIT 10;
 
 -- Count total records
 SELECT COUNT(*) FROM data;
-
--- View column values
-SELECT * FROM data LIMIT 20;
 
 -- Group and count
 SELECT column_name, COUNT(*)
@@ -1045,52 +1035,30 @@ GROUP BY column_name;
 with tab4:
 
     st.markdown("### 📑 AI Executive Intelligence Report")
-
-    st.markdown(
-        '<p class="muted">Generate business insights '
-        'and strategic recommendations from your data.</p>',
-        unsafe_allow_html=True
-    )
+    st.markdown('<p class="muted">Generate business insights and strategic recommendations from your data.</p>', unsafe_allow_html=True)
 
     st.markdown("""<div class="panel">
         <div class="panel-title">✦ Executive Report Generator</div>
-        <div class="muted">
-            Generate a structured analysis of your uploaded dataset.
-            Your report includes key metrics, trends, anomalies and
-            actionable business recommendations.
+        <div class="muted" style="margin-top: 8px;">
+            Generate a structured analysis of your uploaded dataset including key metrics,
+            trends, anomalies, and actionable business recommendations.
         </div>
     </div>""", unsafe_allow_html=True)
 
     report_format = st.selectbox(
         "Report Type",
-        [
-            "Complete Executive Report",
-            "Business Insights",
-            "Trend Analysis",
-            "Anomaly Analysis"
-        ]
+        ["Complete Executive Report", "Business Insights", "Trend Analysis", "Anomaly Analysis"]
     )
 
-    generate = st.button(
-        "✦ Generate AI Report",
-        use_container_width=True
-    )
+    generate = st.button("✦ Generate AI Report", use_container_width=True)
 
     if generate:
-
         llm_instance = st.session_state.get("llm")
-
         if not llm_instance:
             st.error("Please configure your Groq API key first.")
-
         else:
-
             try:
-
-                stats = df.describe(
-                    include="all"
-                ).to_string()
-
+                stats = df.describe(include="all").to_string()
                 sample = df.head(10).to_string()
 
                 summary_prompt = f"""
@@ -1109,7 +1077,6 @@ Include the following where relevant:
 7. Final Conclusion
 
 Dataset Shape: {df.shape}
-
 Columns: {list(df.columns)}
 
 Statistical Summary:
@@ -1126,65 +1093,49 @@ Important:
 - Make practical recommendations based on the actual data.
 """
 
-                with st.spinner(
-                    "✦ InsightX is generating your executive report..."
-                ):
-
+                with st.spinner("✦ InsightX is generating your executive report..."):
                     response = llm_instance.invoke(summary_prompt)
-
                     report = response.content
 
                 st.session_state.latest_report = report
-
                 st.success("Executive report generated successfully!")
 
             except Exception as e:
                 st.error("Report generation failed. Please try again.")
 
-    # Display report
     if "latest_report" in st.session_state:
-
         st.divider()
-
         st.markdown("#### 📄 Generated Report")
-
-        st.markdown(
-            f'<div class="panel">{st.session_state.latest_report}</div>',
-            unsafe_allow_html=False
-        )
-
-        st.download_button(
-            "⬇ Download Executive Report",
-            data=st.session_state.latest_report,
-            file_name="InsightX_Executive_Report.md",
-            mime="text/markdown",
-            use_container_width=True
-        )
-
-        st.download_button(
-            "⬇ Download Report as TXT",
-            data=st.session_state.latest_report,
-            file_name="InsightX_Report.txt",
-            mime="text/plain",
-            use_container_width=True
-        )
+        st.markdown(f'<div class="panel">{st.session_state.latest_report}</div>', unsafe_allow_html=False)
+        col_dl1, col_dl2 = st.columns(2)
+        with col_dl1:
+            st.download_button(
+                "⬇ Download Markdown",
+                data=st.session_state.latest_report,
+                file_name="InsightX_Executive_Report.md",
+                mime="text/markdown",
+                use_container_width=True
+            )
+        with col_dl2:
+            st.download_button(
+                "⬇ Download TXT",
+                data=st.session_state.latest_report,
+                file_name="InsightX_Report.txt",
+                mime="text/plain",
+                use_container_width=True
+            )
 
 
 # =====================================================
 # 11. FOOTER
 # =====================================================
 
-st.divider()
-
 st.markdown("""
-<div style="text-align:center;padding:15px;color:#64748b;">
-    <div style="font-size:18px;font-weight:700;color:#a78bfa;">
-        ✦ InsightX AI
-    </div>
-    Intelligent Analytics • AI-Powered Insights • Smart Decisions
-    <br><br>
-    <span style="font-size:12px;">
+<div class="footer">
+    <div class="footer-brand">✦ InsightX AI</div>
+    <div style="font-size: 13px;">Intelligent Analytics • AI-Powered Insights • Smart Decisions</div>
+    <div style="font-size: 11px; margin-top: 8px; opacity: 0.6;">
         Built with Python | Streamlit | DuckDB | Groq AI | Plotly
-    </span>
+    </div>
 </div>
 """, unsafe_allow_html=True)

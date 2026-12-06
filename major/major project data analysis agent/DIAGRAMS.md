@@ -642,3 +642,41 @@ npx -y @mermaid-js/mermaid-cli@11 -i diagrams\<name>.mmd -o diagrams\<name>.png 
 ```
 
 PNGs are rendered at scale 2 on a white background with the shared class palette: dark external entities, indigo processes, cyan data stores.
+
+---
+
+## 13. Extra diagrams (`diagrams/extra/`)
+
+These five diagrams were added because the report needed them but they were not in the original set. Sources and PNGs are in [`diagrams/extra/`](diagrams/extra/) with a README.
+
+| Figure | Diagram | Source | Image |
+| --- | --- | --- | --- |
+| 1.1 | Project Timeline (Gantt) | [`gantt.mmd`](diagrams/extra/gantt.mmd) | [`gantt.png`](diagrams/extra/gantt.png) |
+| 1.2 | Development Methodology | [`methodology.mmd`](diagrams/extra/methodology.mmd) | [`methodology.png`](diagrams/extra/methodology.png) |
+| 3.7 | DFD Level 2 — AI Q&A | [`dfd-level2-ai.mmd`](diagrams/extra/dfd-level2-ai.mmd) | [`dfd-level2-ai.png`](diagrams/extra/dfd-level2-ai.png) |
+| 4.5 | Sequence — AI Report | [`sequence-report.mmd`](diagrams/extra/sequence-report.mmd) | [`sequence-report.png`](diagrams/extra/sequence-report.png) |
+| 6.1 | Testing Workflow | [`test-workflow.mmd`](diagrams/extra/test-workflow.mmd) | [`test-workflow.png`](diagrams/extra/test-workflow.png) |
+
+On this machine, rendering needs the installed Chrome because Puppeteer does not have `chrome-headless-shell`:
+
+```powershell
+$env:PUPPETEER_EXECUTABLE_PATH='C:\Program Files\Google\Chrome\Application\chrome.exe'
+npx -y @mermaid-js/mermaid-cli@11 -i diagrams\extra\gantt.mmd -o diagrams\extra\gantt.png -b white -s 2
+```
+
+---
+
+## 14. Simplified diagrams (`diagrams/simplified/`)
+
+Shorter, easier-to-read versions of the six most complex diagrams. Same figure numbers as the originals, so they can be swapped in without touching any caption. See [`diagrams/simplified/README.md`](diagrams/simplified/README.md).
+
+| Figure | Replaces | Simpler version | Trimmed |
+| --- | --- | --- | --- |
+| 3.2 | [`dfd-level1.png`](diagrams/dfd-level1.png) | [`dfd-level1-simple.png`](diagrams/simplified/dfd-level1-simple.png) | 9 processes → 4, 3 stores → 1 |
+| 3.3 | [`component.png`](diagrams/component.png) | [`component-simple.png`](diagrams/simplified/component-simple.png) | Services collapsed to 3 boxes |
+| 4.1 | [`activity.png`](diagrams/activity.png) | [`activity-simple.png`](diagrams/simplified/activity-simple.png) | One validation check, one tab switch |
+| 4.2 | [`sequence-ask.png`](diagrams/sequence-ask.png) | [`sequence-ask-simple.png`](diagrams/simplified/sequence-ask-simple.png) | 7 participants → 5, one loop |
+| 4.4 | [`class.png`](diagrams/class.png) | [`class-simple.png`](diagrams/simplified/class-simple.png) | Attributes dropped, 7 classes |
+| 7.1 | [`trust-boundary.png`](diagrams/trust-boundary.png) | [`trust-boundary-simple.png`](diagrams/simplified/trust-boundary-simple.png) | Three grouped rows, one risk each |
+
+The originals are kept so you can choose per figure. `trust-boundary-simple.mmd` declares its blocks 3‑2‑1 on purpose — Mermaid draws the last-declared subgraph first.

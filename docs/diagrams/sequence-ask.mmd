@@ -1,0 +1,33 @@
+%%{init: {"themeVariables": {"fontSize": "13px"}}}%%
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant UI as Streamlit UI
+    participant APP as app.py
+    participant SS as Session state
+    participant AG as Pandas agent
+    participant LLM as Groq API
+    participant PY as Python exec
+    participant DF as DataFrame
+
+    U->>UI: Type a question (or click a suggestion)
+    UI->>APP: chat_input / pending_question
+    APP->>SS: Append user message
+
+    alt No GROQ_API_KEY or agent init failed
+        APP-->>UI: Error: configure your Groq API key
+    else Agent ready
+        APP->>AG: invoke({input: question})
+        loop Agent reasoning (generate, run, observe)
+            AG->>LLM: Prompt + dataframe tool schema
+            LLM-->>AG: Pandas / Python code
+            AG->>PY: Execute generated code
+            PY->>DF: Query or transform data
+            DF-->>PY: Result
+            PY-->>AG: Observation
+        end
+        AG-->>APP: Final answer text
+        APP->>SS: Append assistant message
+        APP-->>UI: Render answer in chat
+    end
+    UI-->>U: Answer with chat history preserved

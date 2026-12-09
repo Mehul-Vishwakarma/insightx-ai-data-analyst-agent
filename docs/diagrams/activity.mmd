@@ -1,0 +1,52 @@
+%%{init: {"themeVariables": {"fontSize": "15px"}}}%%
+flowchart TD
+    S([Start]) --> A[Open the Streamlit app]
+    A --> B[Upload a CSV or XLSX file]
+    B --> C{File readable<br/>and non-empty?}
+    C -- "No" --> E1([Show read / empty error])
+    E1 --> Z([End])
+    C -- "Yes" --> D[Compute overview metrics<br/>rows · columns · missing · duplicates]
+    D --> F[Show preview and column information]
+    F --> T{Which tab?}
+
+    T -- "Ask AI" --> G{Groq agent ready?}
+    G -- "No" --> G0([Show configure-key message])
+    G0 --> Z
+    G -- "Yes" --> G1[Agent plans and runs pandas code]
+    G1 --> G2[Answer rendered in chat]
+    G2 --> G3[Append to session history]
+    G3 --> Z
+
+    T -- "Visualizations" --> V1[Pick chart type and column]
+    V1 --> V2{Suitable column<br/>for this chart?}
+    V2 -- "No" --> V3([Info: no numeric /<br/>categorical columns])
+    V3 --> Z
+    V2 -- "Yes" --> V4[Render Plotly figure<br/>and statistical summary]
+    V4 --> Z
+
+    T -- "SQL Lab" --> Q1[Write a SQL query]
+    Q1 --> Q2{Starts with<br/>SELECT or WITH?}
+    Q2 -- "No" --> Q3([Reject query])
+    Q3 --> Z
+    Q2 -- "Yes" --> Q4[DuckDB registers data<br/>and executes the query]
+    Q4 --> Q5{Execution OK?}
+    Q5 -- "No" --> Q6([Show SQL error])
+    Q6 --> Z
+    Q5 -- "Yes" --> Q7[Show result table<br/>and CSV download]
+    Q7 --> Z
+
+    T -- "AI Reports" --> R1[Pick report type]
+    R1 --> R2{Groq key set?}
+    R2 -- "No" --> R3([Error: configure key])
+    R3 --> Z
+    R2 -- "Yes" --> R4["Send describe() and head(10)<br/>to the LLM"]
+    R4 --> R5[Render report]
+    R5 --> R6[Download as MD or TXT]
+    R6 --> Z
+
+    classDef term fill:#0f172a,stroke:#020617,color:#ffffff,stroke-width:2px
+    classDef step fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b,stroke-width:2px
+    classDef decide fill:#fef3c7,stroke:#b45309,color:#3b2503,stroke-width:2px
+    class S,Z,E1,G0,V3,Q3,Q6,R3 term
+    class A,B,D,F,G1,G2,G3,V1,V4,Q1,Q4,Q7,R1,R4,R5,R6 step
+    class C,T,G,V2,Q2,Q5,R2 decide

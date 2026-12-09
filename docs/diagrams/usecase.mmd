@@ -1,0 +1,38 @@
+%%{init: {"themeVariables": {"fontSize": "15px"}}}%%
+flowchart LR
+    U(["<b>User</b><br/>analyst / student"])
+    G(["<b>Groq API</b><br/>secondary actor"])
+
+    subgraph Box["AI Data Analyst Agent"]
+        UC1(["Upload CSV / XLSX"])
+        UC2(["View dataset overview"])
+        UC3(["Preview rows and columns"])
+        UC4(["Ask question in English"])
+        UC5(["Execute generated<br/>pandas code"])
+        UC6(["Build visualization"])
+        UC7(["Run SQL query"])
+        UC8(["Generate executive report"])
+        UC9(["Download results / report"])
+        UC10(["Clear chat history"])
+    end
+
+    U --- UC1
+    U --- UC2
+    U --- UC3
+    U --- UC4
+    U --- UC6
+    U --- UC7
+    U --- UC8
+    U --- UC9
+    U --- UC10
+
+    UC4 -. "&lt;&lt;include&gt;&gt;" .-> UC5
+    UC5 -. "&lt;&lt;uses&gt;&gt;" .-> G
+    UC8 -. "&lt;&lt;uses&gt;&gt;" .-> G
+
+    classDef actor fill:#0f172a,stroke:#020617,color:#ffffff,stroke-width:2px
+    classDef usecase fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b,stroke-width:2px
+    classDef boundary fill:#f8fafc,stroke:#a5b4fc,color:#312e81,stroke-width:1px
+    class U,G actor
+    class UC1,UC2,UC3,UC4,UC5,UC6,UC7,UC8,UC9,UC10 usecase
+    class Box boundary

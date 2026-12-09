@@ -1,0 +1,24 @@
+%%{init: {"themeVariables": {"fontSize": "15px"}}}%%
+flowchart TD
+    S([<b>Start</b>]) --> U[Upload CSV / XLSX]
+    U --> V{Valid and<br/>non-empty?}
+    V -- "No" --> E([Show read /<br/>empty error])
+    V -- "Yes" --> O[Show overview metrics]
+    O --> T{Choose tab}
+
+    T -- "Ask AI" --> A[Answer question<br/>or show key message]
+    T -- "Visualizations" --> C[Render Plotly chart]
+    T -- "SQL Lab" --> Q[Run query<br/>or show SQL error]
+    T -- "AI Reports" --> R[Generate report<br/>+ MD / TXT download]
+
+    A --> Z([<b>End</b>])
+    C --> Z
+    Q --> Z
+    R --> Z
+
+    classDef term fill:#0f172a,stroke:#020617,color:#ffffff,stroke-width:2px
+    classDef step fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b,stroke-width:2px
+    classDef decide fill:#fef3c7,stroke:#b45309,color:#3b2503,stroke-width:2px
+    class S,E,Z term
+    class U,O,A,C,Q,R step
+    class V,T decide

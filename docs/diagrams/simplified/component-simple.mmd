@@ -1,0 +1,31 @@
+%%{init: {"themeVariables": {"fontSize": "15px"}}}%%
+flowchart LR
+    UI["<b>Streamlit UI</b><br/>Ask AI - Charts<br/>SQL - Reports"]
+
+    subgraph Core["Python process"]
+        AI["<b>AI Service</b><br/>LangChain + Groq"]
+        CH["<b>Chart Service</b><br/>Plotly"]
+        SQ["<b>SQL Service</b><br/>DuckDB"]
+        DF[("<b>Pandas</b><br/>DataFrame")]
+    end
+
+    G["<b>Groq API</b><br/>optional"]
+
+    UI --> AI
+    UI --> CH
+    UI --> SQ
+    AI --> DF
+    CH --> DF
+    SQ --> DF
+    AI -. "HTTPS" .-> G
+
+    classDef ui fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b,stroke-width:2px
+    classDef comp fill:#eef2ff,stroke:#6366f1,color:#1e1b4b,stroke-width:2px
+    classDef store fill:#cffafe,stroke:#0e7490,color:#083344,stroke-width:2px
+    classDef ext fill:#0f172a,stroke:#020617,color:#ffffff,stroke-width:2px
+    classDef grp fill:#f8fafc,stroke:#c7d2fe,color:#312e81,stroke-width:1px
+    class UI ui
+    class AI,CH,SQ comp
+    class DF store
+    class G ext
+    class Core grp

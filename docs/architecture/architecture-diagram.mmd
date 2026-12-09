@@ -1,0 +1,57 @@
+%%{init: {"themeVariables": {"fontSize": "14px"}}}%%
+flowchart TB
+    %% Main Application
+    App["AI Data Analyst Agent (InsightX)"]
+    
+    %% Deployment Context
+    Browser["<b>Web Browser</b>\nhttp://localhost:8501"]
+    Host["Streamlit Host\n(streamlit run app.py)"]
+    Python["Python Runtime"]
+    RAM["<b>RAM Only</b>\nDataFrame · session_state\nno database, no disk store"]
+    Groq["<b>Groq API</b>\nHTTPS 443 (optional)"]
+    
+    %% Client Side
+    subgraph Client["Browser"]
+        UI["<b>Streamlit UI</b>\nAsk AI | Visualizations\nSQL Lab | AI Reports"]
+    end
+    
+    %% Server Side
+    subgraph Server["Single Python Process"]
+        Upload["<b>Upload &amp; Overview</b>\nst.file_uploader\npd.read_csv / read_excel"]
+        AIagent["<b>Ask AI</b>\nLangChain pandas agent\nallow_dangerous_code=True"]
+        Viz["<b>Visualizations</b>\nPlotly Express\n6 chart types"]
+        SQlab["<b>SQL Lab</b>\nDuckDB :memory:\nSELECT/WITH prefix check"]
+        Reports["<b>AI Reports</b>\nChatGroq prompt\ndescribe() + head(10)"]
+        Session["<b>st.session_state</b>\nchat_history | latest_report"]
+        DF["<b>Pandas DataFrame</b>\nin process memory"]
+    end
+    
+    %% Connections
+    Browser -->|"HTTP / WebSocket"| Host
+    Host --> Python
+    Python --> RAM
+    Python -.->|"API request / response"| Groq
+    
+    UI -->|"upload / interactions"| Upload
+    UI -->|"question"| AIagent
+    UI -->|"chart choice"| Viz
+    UI -->|"SQL text"| SQlab
+    UI -->|"report type"| Reports
+    
+    Upload --> DF
+    AIagent --> DF
+    Viz --> DF
+    SQlab --> DF
+    Reports --> DF
+    
+    AIagent --> Session
+    Reports --> Session
+    Session --> UI
+    
+    %% Style classes
+    class Browser,Host,Python,RAM,Groq node
+    class UI comp
+    class Upload,AIagent,Viz,SQlab,Reports comp
+    class Session,DF store
+    class Groq ext
+```

@@ -1,0 +1,24 @@
+%%{init: {"themeVariables": {"fontSize": "13px"}}}%%
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant UI as Streamlit UI
+    participant APP as app.py
+    participant DF as DataFrame
+    participant LLM as Groq API
+    participant SS as Session state
+
+    U->>UI: Select report type and click Generate
+    UI->>APP: generate = true
+
+    alt No GROQ_API_KEY or LLM not initialised
+        APP-->>UI: Error: configure your Groq API key
+    else Key available
+        APP->>DF: shape, columns, describe(), head(10)
+        DF-->>APP: Text summary of the dataset
+        APP->>LLM: Executive report prompt
+        LLM-->>APP: Markdown report text
+        APP->>SS: Store latest_report
+        APP-->>UI: Render report in panel
+        UI-->>U: Markdown and TXT download buttons
+    end

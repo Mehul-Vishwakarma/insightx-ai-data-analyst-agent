@@ -1,0 +1,43 @@
+%%{init: {"themeVariables": {"fontSize": "14px"}}}%%
+classDiagram
+    direction LR
+
+    class StreamlitApp {
+        +render()
+        +sidebar()
+        +tabs()
+    }
+
+    class DataLoader {
+        +load(file) DataFrame
+    }
+
+    class AIAgent {
+        +ask(question) str
+    }
+
+    class ChartBuilder {
+        +build(type, column) Figure
+    }
+
+    class SqlEngine {
+        +execute(sql) DataFrame
+    }
+
+    class ReportGenerator {
+        +generate(type) str
+    }
+
+    class SessionStore {
+        +chat_history
+        +latest_report
+    }
+
+    StreamlitApp *-- DataLoader
+    StreamlitApp *-- AIAgent
+    StreamlitApp *-- ChartBuilder
+    StreamlitApp *-- SqlEngine
+    StreamlitApp *-- ReportGenerator
+    StreamlitApp *-- SessionStore
+    AIAgent ..> SessionStore : saves messages
+    ReportGenerator ..> SessionStore : saves report

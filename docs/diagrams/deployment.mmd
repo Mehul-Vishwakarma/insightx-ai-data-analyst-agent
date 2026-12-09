@@ -1,0 +1,30 @@
+%%{init: {"themeVariables": {"fontSize": "15px"}}}%%
+flowchart LR
+    subgraph PC["User machine or Hugging Face Spaces"]
+        B["<b>Web browser</b><br/>http://localhost:8501"]
+        subgraph Host["Streamlit server"]
+            S["<b>streamlit run app.py</b><br/>single process"]
+            RT["<b>Python runtime</b><br/>pandas · numpy<br/>plotly · duckdb<br/>langchain + langchain-groq"]
+            MEM[("<b>RAM only</b><br/>DataFrame · session_state<br/>no database, no disk store")]
+        end
+    end
+
+    G["<b>Groq API</b><br/>HTTPS 443 (optional)"]
+
+    B -- "HTTP / WebSocket" --> S
+    S --> RT
+    RT --> MEM
+    RT -. "API request / response" .-> G
+
+    NOTE["Uploaded data and chat history are lost<br/>when the process restarts"]
+
+    classDef node fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b,stroke-width:2px
+    classDef store fill:#cffafe,stroke:#0e7490,color:#083344,stroke-width:2px
+    classDef ext fill:#0f172a,stroke:#020617,color:#ffffff,stroke-width:2px
+    classDef grp fill:#f8fafc,stroke:#c7d2fe,color:#312e81,stroke-width:1px
+    classDef note fill:#fff7ed,stroke:#c2410c,color:#431407,stroke-width:1px
+    class B,S,RT node
+    class MEM store
+    class G ext
+    class PC,Host grp
+    class NOTE note

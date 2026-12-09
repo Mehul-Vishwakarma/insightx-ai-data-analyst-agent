@@ -1,0 +1,29 @@
+%%{init: {"themeVariables": {"fontSize": "15px"}}}%%
+gantt
+    title AI Data Analyst Agent - Project Timeline
+    dateFormat YYYY-MM-DD
+    axisFormat %d %b
+    todayMarker off
+
+    section Research
+    Literature and requirement study   :done, r1, 2026-07-06, 14d
+    Technology selection               :done, r2, after r1, 7d
+
+    section Design
+    System design (DFD, UML, ER)       :done, d1, after r2, 14d
+    UI / UX wireframe                  :done, d2, after d1, 7d
+
+    section Implementation
+    Upload and overview module         :active, i1, after d2, 14d
+    Visualization module               :active, i2, after i1, 7d
+    AI Q&A integration (Groq)          :i3, after i2, 14d
+    SQL Lab module (DuckDB)            :i4, after i3, 7d
+    AI report module                   :i5, after i4, 14d
+
+    section Testing
+    Functional testing                 :t1, after i5, 10d
+    Bug fixing                         :t2, after t1, 7d
+
+    section Documentation
+    Report writing                     :doc1, after t2, 14d
+    Final review and submission        :milestone, m1, after doc1, 0d

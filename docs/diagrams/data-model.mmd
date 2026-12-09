@@ -1,0 +1,47 @@
+%%{init: {"themeVariables": {"fontSize": "14px"}}}%%
+erDiagram
+    SESSION ||--|| DATASET : "holds one uploaded file"
+    DATASET ||--o{ COLUMN : "is described by"
+    SESSION ||--o{ CHAT_MESSAGE : "keeps history"
+    SESSION ||--o{ REPORT : "generates"
+    SESSION ||--o{ QUERY_RESULT : "produces"
+
+    SESSION {
+        string session_id PK "Streamlit session, not persisted"
+        string api_key_source "env, secrets or sidebar"
+        string active_tab "Ask AI, Charts, SQL, Reports"
+    }
+
+    DATASET {
+        string file_name
+        string file_type "csv or xlsx"
+        int rows
+        int columns
+        int missing_cells
+        int duplicate_rows
+        float size_bytes
+    }
+
+    COLUMN {
+        string name
+        string dtype
+        int missing_values
+        int unique_values
+    }
+
+    CHAT_MESSAGE {
+        string role "user or assistant"
+        text content
+    }
+
+    REPORT {
+        string report_type
+        text content
+        string saved_as "Markdown or TXT"
+    }
+
+    QUERY_RESULT {
+        text sql_text
+        int row_count
+        text csv_export
+    }

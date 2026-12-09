@@ -1,0 +1,32 @@
+﻿%%{init: {"themeVariables": {"fontSize": "13px"}}}%%
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant UI as Streamlit UI
+    participant APP as app.py
+    participant DDB as DuckDB
+    participant DF as DataFrame
+
+    U->>UI: Write SQL and click Execute
+    UI->>APP: run_sql = true
+    APP->>APP: Strip a trailing semicolon and test the prefix
+
+    alt Query does not start with SELECT or WITH
+        APP-->>UI: Error: only SELECT and WITH allowed
+    else Prefix check passes
+        APP->>DDB: connect(':memory:')
+        APP->>DF: Pass df to register
+        APP->>DDB: register('data', df)
+        APP->>DDB: execute(query).df()
+        alt Query succeeds
+            DDB-->>APP: Result DataFrame
+            APP->>DDB: close()
+            APP-->>UI: Success, N rows, table + CSV download
+            UI-->>U: Rendered result and download button
+        else Query raises an exception
+            DDB-->>APP: Exception
+            APP->>DDB: close()
+            APP-->>UI: SQL Error message
+        end
+    end
+

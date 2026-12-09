@@ -1,0 +1,84 @@
+%%{init: {"themeVariables": {"fontSize": "14px"}}}%%
+classDiagram
+    direction LR
+
+    class StreamlitApp {
+        +render()
+        +sidebar()
+        +tabs()
+    }
+
+    class DataLoader {
+        +load(file) DataFrame
+        +checkEmpty(df) bool
+        +formatBytes(size) str
+    }
+
+    class Overview {
+        +metrics(df) dict
+        +preview(df) DataFrame
+        +columnInfo(df) DataFrame
+    }
+
+    class PandasAgent {
+        +invoke(question) str
+        +history list
+    }
+
+    class ChartBuilder {
+        +numericColumns(df) list
+        +categoricalColumns(df) list
+        +build(chartType, column) Figure
+    }
+
+    class SqlEngine {
+        +isReadOnly(sql) bool
+        +execute(sql, df) DataFrame
+    }
+
+    class ReportGenerator {
+        +buildPrompt(df, reportType) str
+        +generate(df, reportType) str
+    }
+
+    class SessionStore {
+        +chat_history list
+        +latest_report str
+        +clearChat()
+    }
+
+    class ChatGroq {
+        +invoke(prompt) Message
+    }
+
+    class DuckDB {
+        +connect()
+        +register(name, df)
+        +execute(sql)
+        +close()
+    }
+
+    class PlotlyExpress {
+        +histogram()
+        +bar()
+        +line()
+        +scatter()
+        +box()
+        +pie()
+    }
+
+    StreamlitApp *-- DataLoader
+    StreamlitApp *-- Overview
+    StreamlitApp *-- PandasAgent
+    StreamlitApp *-- ChartBuilder
+    StreamlitApp *-- SqlEngine
+    StreamlitApp *-- ReportGenerator
+    StreamlitApp *-- SessionStore
+
+    DataLoader --> Overview : dataframe
+    PandasAgent ..> ChatGroq : question
+    ReportGenerator ..> ChatGroq : prompt
+    SqlEngine ..> DuckDB : SQL
+    ChartBuilder ..> PlotlyExpress : figure
+    PandasAgent ..> SessionStore : messages
+    ReportGenerator ..> SessionStore : report

@@ -1,0 +1,33 @@
+%%{init: {"themeVariables": {"fontSize": "15px"}}}%%
+stateDiagram-v2
+    [*] --> NoDataset
+    NoDataset --> Loaded : CSV / XLSX parsed
+    NoDataset --> LoadError : read fails or file empty
+    LoadError --> [*]
+
+    Loaded --> AIUnavailable : no GROQ_API_KEY
+    Loaded --> AIReady : agent created
+    AIUnavailable --> AIReady : key entered in sidebar
+
+    AIReady --> Answering : question sent
+    Answering --> AIReady : answer appended to history
+
+    Loaded --> ChartReady : chart type and column chosen
+    Loaded --> SqlResult : SELECT / WITH query executed
+    Loaded --> ReportGenerating : generate report
+    AIReady --> ReportGenerating : generate report
+    ReportGenerating --> ReportReady : report stored in session
+
+    ReportReady --> AIReady : next question
+    ChartReady --> Loaded : change chart
+    SqlResult --> Loaded : run another query
+
+    note right of Loaded
+        DataFrame held in process memory;
+        nothing is persisted to disk
+    end note
+
+    note right of AIReady
+        AI features need a Groq key;
+        charts and SQL work without it
+    end note

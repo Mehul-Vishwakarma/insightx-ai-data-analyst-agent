@@ -1,0 +1,35 @@
+﻿%%{init: {"themeVariables": {"fontSize": "14px"}}}%%
+flowchart LR
+    Q["User question"] --> L1["<b>Groq LLM</b><br/>external, untrusted output"]
+    L1 --> CODE["Generated Python /<br/>pandas code"]
+    CODE --> EXEC["<b>In-process execution</b><br/>allow_dangerous_code=True"]
+    EXEC --> DATA[("<b>DataFrame and<br/>process environment</b>")]
+    EXEC --> ANS["Answer to user"]
+
+    DF["describe() +<br/>first 10 rows"] --> L2["<b>Groq LLM</b><br/>report prompt"]
+    L2 --> RPT["Report prose<br/>not mechanically verified"]
+    RPT --> U2["Report to user"]
+
+    SQL["User SQL text"] --> CHK{"Prefix check<br/>SELECT / WITH"}
+    CHK -- "pass" --> DDB["<b>DuckDB :memory:</b>"]
+    CHK -- "fail" --> REJ["Query rejected"]
+    DDB --> RES["Result table"]
+
+    R1["⚠ LLM output executes as code<br/>no sandbox and no isolation"]
+    R2["⚠ Raw rows leave the host<br/>to a third-party API"]
+    R3["⚠ Prefix check is not<br/>a SQL security control"]
+
+    EXEC -.- R1
+    L2 -.- R2
+    CHK -.- R3
+
+    classDef ext fill:#fee2e2,stroke:#b91c1c,color:#450a0a,stroke-width:2px
+    classDef risk fill:#fff1f2,stroke:#be123c,color:#4c0519,stroke-width:2px,stroke-dasharray: 5 3
+    classDef safe fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b,stroke-width:2px
+    classDef store fill:#cffafe,stroke:#0e7490,color:#083344,stroke-width:2px
+    classDef step fill:#f8fafc,stroke:#94a3b8,color:#0f172a,stroke-width:1px
+    class L1,L2,EXEC,DDB ext
+    class R1,R2,R3 risk
+    class Q,CODE,DF,SQL,RES,ANS,RPT,U2,REJ,CHK step
+    class DATA store
+

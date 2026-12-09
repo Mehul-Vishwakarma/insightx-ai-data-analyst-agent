@@ -1,0 +1,23 @@
+%%{init: {"themeVariables": {"fontSize": "15px"}}}%%
+flowchart TD
+    S([Start testing]) --> D[Prepare a non-sensitive demo dataset]
+    D --> C[Select test case T-01 to T-12]
+    C --> R[Run the test in the application]
+    R --> O[Record observed result and screenshot]
+    O --> Q{Matches expected<br/>result?}
+    Q -- "Yes" --> P[Mark PASS]
+    Q -- "No" --> F[Mark FAIL and log the defect]
+    F --> Fix[Fix the code]
+    Fix --> RT[Re-run the test]
+    RT --> Q
+    P --> N{More test<br/>cases left?}
+    N -- "Yes" --> C
+    N -- "No" --> E[Compile the test summary table]
+    E --> Z([Add evidence to Chapter 6])
+
+    classDef term fill:#0f172a,stroke:#020617,color:#ffffff,stroke-width:2px
+    classDef step fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b,stroke-width:2px
+    classDef decide fill:#fef3c7,stroke:#b45309,color:#3b2503,stroke-width:2px
+    class S,Z term
+    class D,C,R,O,P,F,Fix,RT,E step
+    class Q,N decide

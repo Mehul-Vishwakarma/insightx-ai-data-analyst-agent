@@ -1,0 +1,37 @@
+%%{init: {"themeVariables": {"fontSize": "14px"}}}%%
+%% NOTE: Mermaid renders the last-declared subgraph at the top, so the blocks
+%% below are declared 3-2-1 to show 1-2-3 top-to-bottom in the output.
+flowchart TD
+    subgraph L3["3. SQL Lab"]
+        direction LR
+        SQL["User SQL"] --> CHK{"SELECT / WITH<br/>prefix check"}
+        CHK -- "pass" --> DDB["DuckDB :memory:"]
+        CHK -- "fail" --> REJ["Query rejected"]
+    end
+
+    subgraph L2["2. Report generation"]
+        direction LR
+        DF["describe() + head(10)"] --> G2["Groq LLM"]
+        G2 --> RPT["Report text"]
+    end
+
+    subgraph L1["1. Question answering"]
+        direction LR
+        Q["User question"] --> G1["Groq LLM"]
+        G1 --> CODE["Generated Python code"]
+        CODE --> EXEC["Executed in app process"]
+    end
+
+    EXEC -.-> R1["Risk: no sandbox"]
+    G2 -.-> R2["Risk: data leaves host"]
+    CHK -.-> R3["Risk: not a real guard"]
+
+    classDef ext fill:#fee2e2,stroke:#b91c1c,color:#450a0a,stroke-width:2px
+    classDef risk fill:#fff1f2,stroke:#be123c,color:#4c0519,stroke-width:2px,stroke-dasharray: 5 3
+    classDef step fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b,stroke-width:2px
+    classDef store fill:#cffafe,stroke:#0e7490,color:#083344,stroke-width:2px
+    classDef grp fill:#f8fafc,stroke:#c7d2fe,color:#312e81,stroke-width:1px
+    class G1,G2,EXEC,DDB ext
+    class R1,R2,R3 risk
+    class Q,CODE,DF,RPT,SQL,CHK,REJ step
+    class L1,L2,L3 grp

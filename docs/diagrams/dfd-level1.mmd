@@ -1,0 +1,56 @@
+%%{init: {"themeVariables": {"fontSize": "14px"}}}%%
+flowchart TD
+    U(["<b>User</b><br/>External Entity"])
+
+    P1(("<b>1.0</b><br/>Upload &amp;<br/>Parse"))
+    P2(("<b>2.0</b><br/>Overview &amp;<br/>Profiling"))
+    P3(("<b>3.0</b><br/>Natural-Language<br/>Analysis (agent)"))
+    P4(("<b>4.0</b><br/>Visualization<br/>(Plotly)"))
+    P5(("<b>5.0</b><br/>SQL Execution<br/>(DuckDB)"))
+    P6(("<b>6.0</b><br/>Executive<br/>Report"))
+
+    D1[("<b>D1</b> | In-memory<br/>DataFrame")]
+    D2[("<b>D2</b> | Session state<br/>chat | report")]
+    D3[("<b>D3</b> | DuckDB table<br/>data (transient)")]
+
+    G(["<b>Groq API</b><br/>External - optional"])
+    U2(["<b>User</b><br/>(return flows)"])
+
+    U -- "1. CSV / XLSX" --> P1
+    P1 -- "2. Parsed DataFrame" --> D1
+    P1 -- "3. Empty / read error" --> U2
+
+    D1 -- "4. DataFrame" --> P2
+    P2 -- "5. Metrics, preview,<br/>column info" --> U2
+
+    U -- "6. Question / suggestion" --> P3
+    D1 -- "7. Data context" --> P3
+    P3 -- "8. Prompt, code, observations" --> G
+    G -- "8. Code / reasoning" --> P3
+    P3 -- "9. Q&amp;A messages" --> D2
+
+    U -- "10. Chart choice" --> P4
+    D1 -- "11. Data" --> P4
+    P4 -- "12. Figure +<br/>statistical summary" --> U2
+
+    U -- "13. SQL query" --> P5
+    D1 -- "14. DataFrame" --> P5
+    P5 -- "15. Register as data" --> D3
+    P5 -- "16. Result table / CSV<br/>or SQL error" --> U2
+
+    U -- "17. Report type" --> P6
+    D1 -- "18. Shape, describe(),<br/>head(10)" --> P6
+    P6 -- "19. Report prompt" --> G
+    G -- "19. Report text" --> P6
+    P6 -- "20. Stored report" --> D2
+    P6 -- "21. Markdown / TXT<br/>download" --> U2
+
+    D2 -- "22. Conversation" --> U2
+
+    classDef entity fill:#0f172a,stroke:#020617,color:#ffffff,stroke-width:2px
+    classDef process fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b,stroke-width:2px
+    classDef store fill:#cffafe,stroke:#0e7490,color:#083344,stroke-width:2px
+
+    class U,U2,G entity
+    class P1,P2,P3,P4,P5,P6 process
+    class D1,D2,D3 store

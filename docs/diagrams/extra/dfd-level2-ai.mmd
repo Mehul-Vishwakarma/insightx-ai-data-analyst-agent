@@ -1,0 +1,27 @@
+%%{init: {"themeVariables": {"fontSize": "14px"}}}%%
+flowchart TD
+    U(["<b>User</b><br/>External Entity"])
+    P1(("<b>3.1</b><br/>Build prompt<br/>and schema"))
+    P2(("<b>3.2</b><br/>Execute generated<br/>Python code"))
+    P3(("<b>3.3</b><br/>Reason over<br/>observation"))
+    LLM(["<b>Groq API</b><br/>External - optional"])
+    D1[("<b>D1</b> | Pandas<br/>DataFrame")]
+    D2[("<b>D2</b> | Session state<br/>chat history")]
+
+    U -- "1. Question" --> P1
+    P1 -- "2. Prompt + tool schema" --> LLM
+    LLM -- "3. Python / pandas code" --> P2
+    P2 -- "4. Query" --> D1
+    D1 -- "5. Result" --> P2
+    P2 -- "6. Observation" --> P3
+    P3 -- "7. Need another step?" --> LLM
+    P3 -- "8. Final answer" --> U
+    P3 -- "9. Save message" --> D2
+    D2 -- "10. Conversation history" --> U
+
+    classDef entity fill:#0f172a,stroke:#020617,color:#ffffff,stroke-width:2px
+    classDef process fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b,stroke-width:2px
+    classDef store fill:#cffafe,stroke:#0e7490,color:#083344,stroke-width:2px
+    class U,LLM entity
+    class P1,P2,P3 process
+    class D1,D2 store

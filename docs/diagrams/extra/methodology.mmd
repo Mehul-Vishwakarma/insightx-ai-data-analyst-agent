@@ -1,0 +1,23 @@
+%%{init: {"themeVariables": {"fontSize": "15px"}}}%%
+flowchart TD
+    R["<b>1. Requirement Analysis</b><br/>Problem statement<br/>Functional and non-functional requirements"]
+    D["<b>2. System Design</b><br/>DFD, use case, ER model<br/>Architecture and UI design"]
+    I["<b>3. Implementation</b><br/>Streamlit UI<br/>Pandas, LangChain, DuckDB, Plotly"]
+    T["<b>4. Testing</b><br/>Functional tests<br/>Error handling and AI output review"]
+    P["<b>5. Deployment</b><br/>Local Streamlit server<br/>Optional Hugging Face Spaces"]
+    Doc["<b>6. Documentation</b><br/>Project report<br/>User manual and diagrams"]
+    Rev{"Guide review<br/>and approval"}
+    S(["Submission"])
+
+    R --> D --> I --> T
+    T -- "Defects found" --> I
+    T --> P --> Doc --> Rev
+    Rev -- "Changes requested" --> D
+    Rev -- "Approved" --> S
+
+    classDef phase fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b,stroke-width:2px
+    classDef decision fill:#fef3c7,stroke:#b45309,color:#3b2503,stroke-width:2px
+    classDef term fill:#0f172a,stroke:#020617,color:#ffffff,stroke-width:2px
+    class R,D,I,T,P,Doc phase
+    class Rev decision
+    class S term

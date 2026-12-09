@@ -1,0 +1,21 @@
+%%{init: {"themeVariables": {"fontSize": "13px"}}}%%
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant UI as Streamlit
+    participant A as Agent
+    participant G as Groq API
+    participant D as DataFrame
+
+    U->>UI: Ask question
+    UI->>A: invoke(question)
+
+    loop Until final answer
+        A->>G: Question + data schema
+        G-->>A: pandas code
+        A->>D: Execute code
+        D-->>A: Result
+    end
+
+    A-->>UI: Final answer
+    UI-->>U: Show answer

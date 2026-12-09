@@ -1,0 +1,47 @@
+﻿%%{init: {"themeVariables": {"fontSize": "14px"}}}%%
+flowchart LR
+    subgraph Client["Browser"]
+        UI["<b>Streamlit UI</b><br/>Ask AI | Visualizations<br/>SQL Lab | AI Reports"]
+    end
+
+    subgraph Proc["Single Python process - streamlit run app.py"]
+        UP["<b>Upload &amp; Overview</b><br/>st.file_uploader<br/>pd.read_csv / read_excel"]
+        AG["<b>Ask AI</b><br/>LangChain pandas agent<br/>allow_dangerous_code=True"]
+        VZ["<b>Visualizations</b><br/>Plotly Express<br/>6 chart types"]
+        SQ["<b>SQL Lab</b><br/>DuckDB :memory:<br/>SELECT/WITH prefix check"]
+        RP["<b>AI Reports</b><br/>ChatGroq prompt<br/>describe() + head(10)"]
+        SS[("<b>st.session_state</b><br/>chat_history | latest_report")]
+        DF[("<b>Pandas DataFrame</b><br/>in process memory")]
+    end
+
+    LLM["<b>Groq API</b><br/>ChatGroq (optional)"]
+
+    UI -- "upload / interactions" --> UP
+    UI -- "question" --> AG
+    UI -- "chart choice" --> VZ
+    UI -- "SQL text" --> SQ
+    UI -- "report type" --> RP
+
+    UP --> DF
+    AG --> DF
+    VZ --> DF
+    SQ --> DF
+    RP --> DF
+
+    AG --> SS
+    RP --> SS
+    SS --> UI
+
+    AG -. "HTTPS" .-> LLM
+    RP -. "HTTPS" .-> LLM
+
+    classDef ui fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b,stroke-width:2px
+    classDef comp fill:#eef2ff,stroke:#6366f1,color:#1e1b4b,stroke-width:2px
+    classDef store fill:#cffafe,stroke:#0e7490,color:#083344,stroke-width:2px
+    classDef ext fill:#0f172a,stroke:#020617,color:#ffffff,stroke-width:2px
+    classDef grp fill:#f8fafc,stroke:#c7d2fe,color:#312e81,stroke-width:1px
+    class UI ui
+    class UP,AG,VZ,SQ,RP comp
+    class SS,DF store
+    class LLM ext
+    class Client,Proc grp

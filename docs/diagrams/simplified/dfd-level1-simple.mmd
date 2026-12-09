@@ -1,0 +1,33 @@
+%%{init: {"themeVariables": {"fontSize": "15px"}}}%%
+flowchart TD
+    U(["<b>User</b>"])
+    P1(("<b>1.0</b><br/>Upload &amp;<br/>Overview"))
+    P2(("<b>2.0</b><br/>Visualize<br/>Charts"))
+    P3(("<b>3.0</b><br/>AI Analysis<br/>Q&amp;A + Report"))
+    P4(("<b>4.0</b><br/>SQL Lab"))
+    D1[("<b>D1</b> | Pandas<br/>DataFrame")]
+    G(["<b>Groq API</b><br/>optional"])
+
+    U -- "1. File" --> P1
+    P1 -- "2. Metrics" --> U
+    P1 -- "3. Load" --> D1
+
+    D1 -- "4. Data" --> P2
+    P2 -- "5. Chart" --> U
+
+    U -- "6. Question /<br/>report type" --> P3
+    D1 -- "7. Data + stats" --> P3
+    P3 -- "8. Prompt" --> G
+    G -- "9. Code / report" --> P3
+    P3 -- "10. Answer / report" --> U
+
+    U -- "11. SQL" --> P4
+    D1 -- "12. Data" --> P4
+    P4 -- "13. Result" --> U
+
+    classDef entity fill:#0f172a,stroke:#020617,color:#ffffff,stroke-width:2px
+    classDef process fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b,stroke-width:2px
+    classDef store fill:#cffafe,stroke:#0e7490,color:#083344,stroke-width:2px
+    class U,G entity
+    class P1,P2,P3,P4 process
+    class D1 store

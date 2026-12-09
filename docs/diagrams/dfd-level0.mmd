@@ -1,0 +1,15 @@
+%%{init: {"themeVariables": {"fontSize": "15px"}}}%%
+flowchart LR
+    User(["<b>User</b><br/>(External Entity)"])
+    Sys(("<b>0.0</b><br/>AI Data Analyst<br/>Agent"))
+    Groq(["<b>Groq API</b><br/>(External Entity - optional)"])
+
+    User -- "CSV / XLSX file, question,<br/>chart choice, SQL, report type" --> Sys
+    Sys -- "Metrics, answers, charts,<br/>query results, report" --> User
+    Sys -- "Question prompt /<br/>report prompt" --> Groq
+    Groq -- "Generated code /<br/>report text" --> Sys
+
+    classDef entity fill:#0f172a,stroke:#020617,color:#ffffff,stroke-width:2px
+    classDef process fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b,stroke-width:2px
+    class User,Groq entity
+    class Sys process

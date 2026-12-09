@@ -1,3 +1,4 @@
+import io
 import os
 import re
 import time
@@ -10,7 +11,7 @@ import plotly.express as px
 
 from dotenv import load_dotenv
 
-# from langchain_groq import ChatGroq  # COMMENTED OUT - using Gemini instead
+# LangChain Google Generative AI (Gemini) - Groq provider disabled
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_experimental.agents import create_pandas_dataframe_agent
 
@@ -19,7 +20,31 @@ from langchain_experimental.agents import create_pandas_dataframe_agent
 # =====================================================
 
 BASE_DIR = Path(__file__).resolve().parent
-load_dotenv(dotenv_path=BASE_DIR / ".env", encoding="utf-8")
+ENV_FILE = BASE_DIR / ".env"
+
+
+def load_project_env(env_path: Path) -> None:
+    """
+    Load .env safely when it was saved as UTF-8, UTF-8 with BOM,
+    or UTF-16 (the latter commonly starts with FF FE or FE FF).
+    """
+    if not env_path.exists():
+        return
+
+    with env_path.open("rb") as env_file:
+        header = env_file.read(4)
+
+    if header.startswith((b"\xff\xfe", b"\xfe\xff")):
+        env_encoding = "utf-16"
+    elif header.startswith(b"\xef\xbb\xbf"):
+        env_encoding = "utf-8-sig"
+    else:
+        env_encoding = "utf-8"
+
+    load_dotenv(dotenv_path=env_path, encoding=env_encoding, override=False)
+
+
+load_project_env(ENV_FILE)
 
 st.set_page_config(
     page_title="InsightX | AI Data Analyst",
@@ -299,33 +324,26 @@ with st.sidebar:
     st.markdown("### ⚙️ Configuration")
     st.markdown('<div class="muted" style="margin-bottom: 12px;">Connect your AI provider</div>', unsafe_allow_html=True)
 
-    # AI Provider selection
+    # AI Provider selection (Gemini only — the Groq branch was dead code)
     ai_provider = st.selectbox(
         "AI Provider",
-        ["Gemini (Google)", "Groq"],
+        ["Gemini (Google)"],
         index=0,
         key="ai_provider"
     )
+    provider_key = "gemini"
+    key_label = "Gemini / Google API Key"
+    key_placeholder = "AIza..."
 
-    if ai_provider == "Gemini (Google)":
-        provider_key = "gemini"
-        key_label = "Gemini / Google API Key"
-        key_placeholder = "AIza..."
-    else:
-        provider_key = "groq"
-        key_label = "Groq API Key"
-        key_placeholder = "gsk_..."
-
-    # Detect provider change and reset AI state
+# Detect provider change and reset AI state
     previous_provider = st.session_state.get("previous_ai_provider")
-    if previous_provider and previous_provider != provider_key:
+    if previous_provider and previous_provider != ai_provider:
         st.session_state.pop("agent", None)
         st.session_state.pop("llm", None)
         st.session_state.pop("api_key", None)
         st.session_state.pop(SESSION_API_KEY_MASKED, None)
         st.session_state.pop(SESSION_API_KEY_HASH, None)
-        st.session_state.ai_provider = provider_key
-    st.session_state.previous_ai_provider = provider_key
+    st.session_state.previous_ai_provider = ai_provider
 
     api_key = os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
     if not api_key:
@@ -345,17 +363,18 @@ with st.sidebar:
         if api_key:
             if validate_api_key(api_key, provider_key):
                 st.markdown('<div class="security-badge security-safe">✓ Valid format</div>', unsafe_allow_html=True)
-                # Store only masked version and hash - never plaintext in session
+                # Never store the plaintext key in session state — masked + hash only.
+                # The widget returns the entered key on every rerun, so AI init below
+                # can use the local `api_key` variable directly.
                 st.session_state[SESSION_API_KEY_MASKED] = mask_api_key(api_key)
                 st.session_state[SESSION_API_KEY_HASH] = hash_api_key(api_key)
-                st.session_state.ai_provider = provider_key
             else:
+                st.session_state.pop("api_key", None)
                 st.markdown(f'<div class="security-badge security-warning">✗ Invalid format ({provider_key})</div>', unsafe_allow_html=True)
     else:
         st.markdown('<div class="security-badge security-safe">✓ From environment</div>', unsafe_allow_html=True)
         st.session_state[SESSION_API_KEY_MASKED] = mask_api_key(api_key)
         st.session_state[SESSION_API_KEY_HASH] = hash_api_key(api_key)
-        st.session_state.ai_provider = provider_key
 
     # Show masked key if available
     if st.session_state.get(SESSION_API_KEY_MASKED):
@@ -495,7 +514,15 @@ reset_state_on_new_upload(uploaded.name)
 
 try:
     if uploaded.name.lower().endswith(".csv"):
-        df = pd.read_csv(uploaded)
+        # Try common CSV encodings. utf-8-sig also handles UTF-8 files with a BOM.
+        csv_bytes = uploaded.getvalue()
+        try:
+            df = pd.read_csv(io.BytesIO(csv_bytes), encoding="utf-8-sig")
+        except UnicodeDecodeError:
+            try:
+                df = pd.read_csv(io.BytesIO(csv_bytes), encoding="cp1252")
+            except UnicodeDecodeError:
+                df = pd.read_csv(io.BytesIO(csv_bytes), encoding="latin-1")
     else:
         df = pd.read_excel(uploaded)
 
@@ -567,33 +594,29 @@ with st.expander("🔍 Column Information", expanded=False):
 llm = None
 agent = None
 
-# Get API key - prefer session, fall back to env
-api_key = st.session_state.get("api_key") or os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
-ai_provider = st.session_state.get("ai_provider", provider_key)
+# API key was already resolved in the sidebar (env / secrets / text input)
+# and is deliberately never copied into st.session_state in plaintext.
+ai_provider = provider_key
 
 if api_key:
     if validate_api_key(api_key, ai_provider):
         try:
-            if ai_provider == "groq":
-                # from langchain_groq import ChatGroq  # COMMENTED OUT
-                st.info("Groq provider is commented out. Please select Gemini.")
-            else:
-                llm = ChatGoogleGenerativeAI(
-                    google_api_key=api_key,
-                    model="gemini-1.5-flash",
-                    temperature=0
-                )
-                # SECURITY FIX: allow_dangerous_code=False to prevent RCE
-                agent = create_pandas_dataframe_agent(
-                    llm,
-                    df,
-                    verbose=False,
-                    allow_dangerous_code=False,
-                    handle_parsing_errors=True
-                )
+            llm = ChatGoogleGenerativeAI(
+                google_api_key=api_key,
+                model=os.getenv("GEMINI_MODEL", "gemini-1.5-flash"),
+                temperature=0
+            )
+            # SECURITY FIX: allow_dangerous_code=False to prevent RCE
+            agent = create_pandas_dataframe_agent(
+                llm,
+                df,
+                verbose=False,
+                allow_dangerous_code=False,
+                handle_parsing_errors=True
+            )
 
-                st.session_state.agent = agent
-                st.session_state.llm = llm
+            st.session_state.agent = agent
+            st.session_state.llm = llm
 
         except Exception as e:
             st.error("AI initialization failed. Please check your API key.")

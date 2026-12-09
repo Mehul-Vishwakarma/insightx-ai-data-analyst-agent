@@ -1,43 +1,83 @@
-# Root workspace .gitignore
-# NOTE: The workspace root is intentionally NOT a git repository.
-# This file is kept as a template in case the root is later initialised as a
-# "tracker" repo where individual projects are committed separately.
-
-# Ignore every sub-project; track only root-level docs.
-*
-!.gitignore
-!README.md
-!LICENSE
-
-# OS / editor noise (kept for reference)
-Thumbs.db
-desktop.ini
-.DS_Store
-.vscode/
-.idea/
-
-# Dependencies / environments
-node_modules/
+# InsightX — Python / Streamlit
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
 venv/
 .venv/
 env/
-__pycache__/
-*.pyc
+ENV/
 
-# Secrets
+# Environment / secrets (never commit real keys)
 .env
 .env.*
 !.env.example
+.streamlit/secrets.toml
 
-# Build output
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs / build
+*.log
+logs/
 dist/
 build/
-.next/
-out/
-coverage/
+*.egg-info/
+*.egg
 
-# Logs / caches
-*.log
-.pytest_cache/
-.cache/
+# Local data files (the curated sample in data/ is the exception)
+*.csv
+*.xlsx
+*.db
+*.parquet
+!data/sample_sales.csv
+
+# --- Local SynTara workspace only ---
+# The folders below are separate Git repositories that happen to live next to
+# this repo on the author's machine. They are not part of InsightX.
 .gstack/
+.opencode/
+AL-ZHEIME-Main-Project/
+AYMN/
+esv---omee-mobile-sdl/
+fra-atlas/
+gate-da-prep/
+github-profile-readme/
+healthai-guardian/
+internship report/
+linkedin-profile-summary/
+major/
+mastek-deep-blue/
+mediverse/
+Mehul-2027-Career-PDFs/
+opencode_personal_memory/
+opencode-config/
+pathfinder/
+portfolio/
+rgpv 7th sem/
+rust-anything/
+sehatsaathi/
+smart-irrigation/
+vfc-website/
+VINOD-electrical services/
+youtube-ai-tool/
+# Loose local files at the workspace root
+/*.exe
+/*.pdf
+/*.docx
+/*.doc
+/*.txt
+/AI_Data_Analyst_Agent_Major_Project_Report_extracted.txt
+/HCLTech-Java-QA.md
+/HCLTech-Prep.md
+/HCLTech-Project-Answers.md
+/START-PROJECTS.bat
+/reportmajor_extracted.txt
